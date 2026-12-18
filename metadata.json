@@ -1,0 +1,6 @@
+{
+  "name": "PlanoVivo",
+  "description": "Mobile-first offline PWA spatial Spanish construction terminology game with interactive architectural SVG cutaways.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

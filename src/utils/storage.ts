@@ -1,0 +1,160 @@
+import type { BlueprintHotspot, GameMode, LevelId, RegionCode } from '../data/blueprints';
+
+const STORAGE_KEY = 'planovivo_progress_v1';
+
+export interface MissedTermRecord {
+  misses: number;
+  lastMissedAt: number;
+}
+
+export interface PersistedProgress {
+  highScores: Record<string, number>;
+  missedTerms: Record<string, MissedTermRecord>;
+  region: RegionCode;
+  voiceEnabled: boolean;
+  sfxEnabled: boolean;
+}
+
+const DEFAULT_PROGRESS: PersistedProgress = {
+  highScores: {},
+  missedTerms: {},
+  region: 'obra',
+  voiceEnabled: true,
+  sfxEnabled: true,
+};
+
+export function loadProgress(): PersistedProgress {
+  if (typeof window === 'undefined') return { ...DEFAULT_PROGRESS };
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_PROGRESS };
+    const parsed = JSON.parse(raw) as Partial<PersistedProgress>;
+    return {
+      highScores: parsed.highScores && typeof parsed.highScores === 'object' ? parsed.highScores : {},
+      missedTerms: parsed.missedTerms && typeof parsed.missedTerms === 'object' ? parsed.missedTerms : {},
+      region:
+        parsed.region === 'obra' || parsed.region === 'formal' || parsed.region === 'espana'
+          ? parsed.region
+          : 'obra',
+      voiceEnabled: typeof parsed.voiceEnabled === 'boolean' ? parsed.voiceEnabled : true,
+      sfxEnabled: typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : true,
+    };
+  } catch {
+    return { ...DEFAULT_PROGRESS };
+  }
+}
+
+export function saveProgress(progress: PersistedProgress): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+  } catch {
+    // Ignore quota errors in private browsing modes
+  }
+}
+
+export function scoreKey(levelId: LevelId, mode: Exclude<GameMode, 'estudio'>): string {
+  return `${levelId}:${mode}`;
+}
+
+export function recordMiss(progress: PersistedProgress, hotspotId: string): PersistedProgress {
+  const prev = progress.missedTerms[hotspotId];
+  const next: PersistedProgress = {
+    ...progress,
+    missedTerms: {
+      ...progress.missedTerms,
+      [hotspotId]: {
+        misses: (prev?.misses ?? 0) + 1,
+        lastMissedAt: Date.now(),
+      },
+    },
+  };
+  saveProgress(next);
+  return next;
+}
+
+export function recordHit(progress: PersistedProgress, hotspotId: string): PersistedProgress {
+  const prev = progress.missedTerms[hotspotId];
+  if (!prev) return progress;
+  const nextMisses = prev.misses - 1;
+  const nextMissedTerms = { ...progress.missedTerms };
+  if (nextMisses <= 0) {
+    delete nextMissedTerms[hotspotId];
+  } else {
+    nextMissedTerms[hotspotId] = { ...prev, misses: nextMisses };
+  }
+  const next: PersistedProgress = {
+    ...progress,
+    missedTerms: nextMissedTerms,
+  };
+  saveProgress(next);
+  return next;
+}
+
+export function updateHighScore(
+  progress: PersistedProgress,
+  levelId: LevelId,
+  mode: Exclude<GameMode, 'estudio'>,
+  score: number
+): { progress: PersistedProgress; isNewHigh: boolean } {
+  const key = scoreKey(levelId, mode);
+  const current = progress.highScores[key] ?? 0;
+  if (score <= current) {
+    return { progress, isNewHigh: false };
+  }
+  const next: PersistedProgress = {
+    ...progress,
+    highScores: {
+      ...progress.highScores,
+      [key]: score,
+    },
+  };
+  saveProgress(next);
+  return { progress: next, isNewHigh: true };
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const copy = [...items];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+/**
+ * Prioritizes previously missed terms at the front of the round deck
+ * so players reinforce tricky construction vocabulary first.
+ */
+export function buildPrioritizedQueue(
+  hotspots: BlueprintHotspot[],
+  missedTerms: Record<string, MissedTermRecord>
+): BlueprintHotspot[] {
+  const missed = hotspots
+    .filter((h) => (missedTerms[h.id]?.misses ?? 0) > 0)
+    .sort((a, b) => (missedTerms[b.id]?.misses ?? 0) - (missedTerms[a.id]?.misses ?? 0));
+  const unseen = shuffleArray(hotspots.filter((h) => !(missedTerms[h.id]?.misses > 0)));
+  return [...missed, ...unseen];
+}
+
+/**
+ * Picks next term for Rápido timed sprint with higher weight on missed terms,
+ * never repeating the immediately preceding term.
+ */
+export function pickWeightedNextHotspot(
+  hotspots: BlueprintHotspot[],
+  missedTerms: Record<string, MissedTermRecord>,
+  excludeId?: string
+): BlueprintHotspot {
+  const candidates = hotspots.filter((h) => h.id !== excludeId);
+  const pool = candidates.length > 0 ? candidates : hotspots;
+
+  const weights = pool.map((h) => 1 + Math.min(missedTerms[h.id]?.misses ?? 0, 4) * 1.5);
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  let r = Math.random() * total;
+  for (let i = 0; i < pool.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return pool[i];
+  }
+  return pool[pool.length - 1];
+}

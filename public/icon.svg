@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <rect width="512" height="512" rx="96" fill="#0f172a"/>
+  <g stroke="#1e3a5f" stroke-width="2" opacity="0.7">
+    <path d="M64 0V512M128 0V512M192 0V512M256 0V512M320 0V512M384 0V512M448 0V512"/>
+    <path d="M0 64H512M0 128H512M0 192H512M0 256H512M0 320H512M0 384H512M0 448H512"/>
+  </g>
+  <rect x="36" y="36" width="440" height="440" rx="64" stroke="#334155" stroke-width="4"/>
+  <!-- Architectural Roof & Frame -->
+  <path d="M96 244L256 112L416 244" stroke="#f8fafc" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M138 214V380H374V214" stroke="#cbd5e1" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Foundation line -->
+  <path d="M88 380H424" stroke="#2dd4bf" stroke-width="14" stroke-linecap="round"/>
+  <!-- Framing studs & header -->
+  <path d="M204 380V268H308V380" stroke="#94a3b8" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M196 268H316" stroke="#f59e0b" stroke-width="16" stroke-linecap="round"/>
+  <!-- Ridge hotspot target -->
+  <circle cx="256" cy="112" r="24" fill="#0f172a" stroke="#f59e0b" stroke-width="10"/>
+  <circle cx="256" cy="112" r="8" fill="#f59e0b"/>
+  <!-- Corner registration accent -->
+  <circle cx="374" cy="380" r="14" fill="#2dd4bf"/>
+</svg>
