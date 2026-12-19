@@ -1,5 +1,12 @@
-import React from 'react';
-import type { BlueprintHotspot, BlueprintLevel, GameMode } from '../data/blueprints';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Maximize2, Minus, Plus } from 'lucide-react';
+import {
+  formatCallout,
+  type BlueprintHotspot,
+  type BlueprintLevel,
+  type GameMode,
+  type RegionCode,
+} from '../data/blueprints';
 
 export interface CanvasFeedback {
   type: 'correct' | 'wrong';
@@ -13,443 +20,945 @@ export interface CanvasFeedback {
 interface BlueprintCanvasProps {
   level: BlueprintLevel;
   mode: GameMode;
+  region: RegionCode;
   foundIds: Set<string>;
-  selectedStudyId: string | null;
+  aimedId: string | null;
   flashTargetId: string | null;
   wrongTapId: string | null;
   lastCorrectId: string | null;
   feedback: CanvasFeedback | null;
   missedCounts: Record<string, number>;
   disabled?: boolean;
-  onSelectHotspot: (hotspot: BlueprintHotspot) => void;
+  onPreviewHotspot: (hotspot: BlueprintHotspot) => void;
+  onConfirmHotspot: (hotspot: BlueprintHotspot) => void;
+}
+
+const MIN_ZOOM = 1;
+const MAX_ZOOM = 3.5;
+const HOLD_DURATION_MS = 600;
+const DRAG_CANCEL_THRESHOLD_PX = 10;
+
+interface PointerPoint {
+  x: number;
+  y: number;
+}
+
+interface TransformState {
+  scale: number;
+  tx: number;
+  ty: number;
 }
 
 export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
   level,
   mode,
+  region,
   foundIds,
-  selectedStudyId,
+  aimedId,
   flashTargetId,
   wrongTapId,
   lastCorrectId,
   feedback,
   missedCounts,
   disabled = false,
-  onSelectHotspot,
+  onPreviewHotspot,
+  onConfirmHotspot,
 }) => {
   const { viewBoxWidth: vw, viewBoxHeight: vh } = level;
+
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const [transform, setTransform] = useState<TransformState>({ scale: 1, tx: 0, ty: 0 });
+  const transformRef = useRef<TransformState>(transform);
+  transformRef.current = transform;
+
+  // Press-and-hold radial progress state (0..1)
+  const [holdingId, setHoldingId] = useState<string | null>(null);
+  const [holdProgress, setHoldProgress] = useState(0);
+
+  const pointersRef = useRef<Map<number, PointerPoint>>(new Map());
+  const panStartRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startTx: number;
+    startTy: number;
+    moved: boolean;
+  } | null>(null);
+  const pinchStartRef = useRef<{
+    dist: number;
+    midX: number;
+    midY: number;
+    scale: number;
+    tx: number;
+    ty: number;
+  } | null>(null);
+
+  const holdStateRef = useRef<{
+    hotspot: BlueprintHotspot;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    startTime: number;
+    wasAlreadyAimed: boolean;
+    rafId: number | null;
+    completed: boolean;
+  } | null>(null);
+
+  const clampTransform = useCallback((scale: number, tx: number, ty: number): TransformState => {
+    const clampedScale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, scale));
+    if (clampedScale <= 1.001) {
+      return { scale: 1, tx: 0, ty: 0 };
+    }
+    const el = containerRef.current;
+    const width = el?.clientWidth ?? 400;
+    const height = el?.clientHeight ?? 300;
+    const maxTx = ((clampedScale - 1) * width) / 2 + 24;
+    const maxTy = ((clampedScale - 1) * height) / 2 + 24;
+    return {
+      scale: clampedScale,
+      tx: Math.min(maxTx, Math.max(-maxTx, tx)),
+      ty: Math.min(maxTy, Math.max(-maxTy, ty)),
+    };
+  }, []);
+
+  const cancelHold = useCallback(() => {
+    const active = holdStateRef.current;
+    if (active?.rafId != null) {
+      window.cancelAnimationFrame(active.rafId);
+    }
+    holdStateRef.current = null;
+    setHoldingId(null);
+    setHoldProgress(0);
+  }, []);
+
+  // Reset zoom/pan and any active hold when switching blueprints
+  useEffect(() => {
+    cancelHold();
+    setTransform({ scale: 1, tx: 0, ty: 0 });
+  }, [level.id, cancelHold]);
+
+  useEffect(() => {
+    return () => cancelHold();
+  }, [cancelHold]);
+
+  const zoomBy = useCallback(
+    (delta: number) => {
+      cancelHold();
+      const cur = transformRef.current;
+      const nextScale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, +(cur.scale + delta).toFixed(2)));
+      const ratio = nextScale / cur.scale;
+      setTransform(clampTransform(nextScale, cur.tx * ratio, cur.ty * ratio));
+    },
+    [cancelHold, clampTransform]
+  );
+
+  const resetZoom = useCallback(() => {
+    cancelHold();
+    setTransform({ scale: 1, tx: 0, ty: 0 });
+  }, [cancelHold]);
+
+  // Container-level pointer handlers for pinch-to-zoom and one-finger pan
+  const handleContainerPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    // Ignore non-primary mouse buttons
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (pointersRef.current.size === 2) {
+      // Transition cleanly into two-finger pinch zoom; cancel any hotspot hold without penalty
+      cancelHold();
+      panStartRef.current = null;
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+      pinchStartRef.current = {
+        dist,
+        midX,
+        midY,
+        scale: transformRef.current.scale,
+        tx: transformRef.current.tx,
+        ty: transformRef.current.ty,
+      };
+    } else if (pointersRef.current.size === 1) {
+      pinchStartRef.current = null;
+      panStartRef.current = {
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTx: transformRef.current.tx,
+        startTy: transformRef.current.ty,
+        moved: false,
+      };
+    }
+  };
+
+  const handleContainerPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!pointersRef.current.has(e.pointerId)) return;
+    pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // 1. Active two-finger pinch-to-zoom
+    if (pointersRef.current.size >= 2 && pinchStartRef.current) {
+      cancelHold();
+      const pts = Array.from(pointersRef.current.values());
+      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+      const midX = (pts[0].x + pts[1].x) / 2;
+      const midY = (pts[0].y + pts[1].y) / 2;
+
+      const el = containerRef.current;
+      const rect = el?.getBoundingClientRect();
+      const centerX = rect ? rect.left + rect.width / 2 : 0;
+      const centerY = rect ? rect.top + rect.height / 2 : 0;
+
+      const start = pinchStartRef.current;
+      const rawScale = start.scale * (dist / start.dist);
+      const nextScale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, rawScale));
+      const ratio = nextScale / start.scale;
+
+      const startRelX = start.midX - centerX;
+      const startRelY = start.midY - centerY;
+      const curRelX = midX - centerX;
+      const curRelY = midY - centerY;
+
+      const nextTx = curRelX - (startRelX - start.tx) * ratio;
+      const nextTy = curRelY - (startRelY - start.ty) * ratio;
+
+      setTransform(clampTransform(nextScale, nextTx, nextTy));
+      return;
+    }
+
+    // 2. Single pointer movement: cancel hold if dragged away, pan if zoomed in
+    const hold = holdStateRef.current;
+    if (hold && hold.pointerId === e.pointerId) {
+      const distMoved = Math.hypot(e.clientX - hold.startX, e.clientY - hold.startY);
+      if (distMoved > DRAG_CANCEL_THRESHOLD_PX) {
+        cancelHold();
+      }
+    }
+
+    const pan = panStartRef.current;
+    if (pan && pan.pointerId === e.pointerId && pointersRef.current.size === 1) {
+      const dx = e.clientX - pan.startX;
+      const dy = e.clientY - pan.startY;
+      if (Math.hypot(dx, dy) > DRAG_CANCEL_THRESHOLD_PX) {
+        pan.moved = true;
+      }
+      if (transformRef.current.scale > 1.001 && pan.moved) {
+        setTransform(clampTransform(transformRef.current.scale, pan.startTx + dx, pan.startTy + dy));
+      }
+    }
+  };
+
+  const handleContainerPointerUpOrCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    pointersRef.current.delete(e.pointerId);
+
+    const hold = holdStateRef.current;
+    if (hold && hold.pointerId === e.pointerId) {
+      const wasQuickTapInStudy =
+        mode === 'estudio' &&
+        hold.wasAlreadyAimed &&
+        !hold.completed &&
+        Math.hypot(e.clientX - hold.startX, e.clientY - hold.startY) <= DRAG_CANCEL_THRESHOLD_PX;
+      const tappedHotspot = hold.hotspot;
+      cancelHold();
+      if (wasQuickTapInStudy) {
+        onConfirmHotspot(tappedHotspot);
+      }
+    }
+
+    if (pointersRef.current.size < 2) {
+      pinchStartRef.current = null;
+    }
+
+    if (pointersRef.current.size === 1) {
+      // Smooth handoff if one finger lifts after pinch
+      const [remainingId, pt] = Array.from(pointersRef.current.entries())[0];
+      panStartRef.current = {
+        pointerId: remainingId,
+        startX: pt.x,
+        startY: pt.y,
+        startTx: transformRef.current.tx,
+        startTy: transformRef.current.ty,
+        moved: true,
+      };
+    } else if (pointersRef.current.size === 0) {
+      panStartRef.current = null;
+    }
+  };
+
+  const handleWheel = (e: React.WheelEvent<HTMLDivElement>) => {
+    // Allow smooth desktop trackpad / scroll-wheel zoom
+    if (e.deltaY === 0) return;
+    cancelHold();
+    const cur = transformRef.current;
+    const zoomFactor = e.deltaY < 0 ? 1.14 : 0.88;
+    const nextScale = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, cur.scale * zoomFactor));
+    if (Math.abs(nextScale - cur.scale) < 0.001) return;
+
+    const el = containerRef.current;
+    const rect = el?.getBoundingClientRect();
+    const relX = rect ? e.clientX - (rect.left + rect.width / 2) : 0;
+    const relY = rect ? e.clientY - (rect.top + rect.height / 2) : 0;
+    const ratio = nextScale / cur.scale;
+    const nextTx = relX - (relX - cur.tx) * ratio;
+    const nextTy = relY - (relY - cur.ty) * ratio;
+
+    setTransform(clampTransform(nextScale, nextTx, nextTy));
+  };
+
+  // Hotspot pointer down: Step 1 (instant highlight preview) + Step 2 (600ms radial hold-to-confirm)
+  const handleHotspotPointerDown = (
+    e: React.PointerEvent<SVGGElement>,
+    hotspot: BlueprintHotspot
+  ) => {
+    if (disabled) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    // If already pinching with 2 fingers, ignore hotspot
+    if (pointersRef.current.size >= 1) return;
+
+    const wasAlreadyAimed = aimedId === hotspot.id;
+    // Step 1: Immediately aim / highlight preview without submitting
+    onPreviewHotspot(hotspot);
+
+    // Step 2: Start 600ms press-and-hold radial confirmation ring
+    cancelHold();
+    const startTime = performance.now();
+    const state = {
+      hotspot,
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      startTime,
+      wasAlreadyAimed,
+      rafId: null as number | null,
+      completed: false,
+    };
+    holdStateRef.current = state;
+    setHoldingId(hotspot.id);
+    setHoldProgress(0);
+
+    const tick = (now: number) => {
+      const current = holdStateRef.current;
+      if (!current || current !== state) return;
+      const elapsed = now - current.startTime;
+      const pct = Math.min(1, elapsed / HOLD_DURATION_MS);
+      setHoldProgress(pct);
+      if (pct >= 1) {
+        current.completed = true;
+        cancelHold();
+        onConfirmHotspot(hotspot);
+        return;
+      }
+      current.rafId = window.requestAnimationFrame(tick);
+    };
+    state.rafId = window.requestAnimationFrame(tick);
+  };
+
+  const handleHotspotKeyDown = (e: React.KeyboardEvent, hotspot: BlueprintHotspot) => {
+    if (disabled) return;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (aimedId === hotspot.id) {
+        onConfirmHotspot(hotspot);
+      } else {
+        onPreviewHotspot(hotspot);
+      }
+    }
+  };
+
+  const uiScale = 1 / Math.pow(transform.scale, 0.45);
+  const hitScale = 1 / Math.pow(transform.scale, 0.35);
 
   const getCoords = (h: BlueprintHotspot) => ({
     cx: (h.xPct / 100) * vw,
     cy: (h.yPct / 100) * vh,
-    hitR: Math.max((h.hitRadiusPct / 100) * vw, 62),
+    hitR: Math.max((h.hitRadiusPct / 100) * vw, 62) * hitScale,
   });
-
-  const handleKeyDown = (e: React.KeyboardEvent, hotspot: BlueprintHotspot) => {
-    if (disabled) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      onSelectHotspot(hotspot);
-    }
-  };
 
   const feedbackHotspot = feedback
     ? level.hotspots.find((h) => h.id === feedback.tappedId) ?? null
     : null;
   const feedbackCoords = feedbackHotspot ? getCoords(feedbackHotspot) : null;
 
+  const aimedHotspot = aimedId
+    ? level.hotspots.find((h) => h.id === aimedId) ?? null
+    : null;
+  const aimedCoords = aimedHotspot ? getCoords(aimedHotspot) : null;
+
+  const isZoomed = transform.scale > 1.02;
+
   return (
-    <div className="relative flex-1 min-h-0 w-full blueprint-grid-bg overflow-hidden flex items-center justify-center p-1.5 sm:p-3 lg:p-4">
-      <svg
-        viewBox={`0 0 ${vw} ${vh}`}
-        preserveAspectRatio="xMidYMid meet"
-        role="img"
-        aria-label={`${level.title} — ${level.subtitle}`}
-        className="w-full h-full max-w-6xl select-none touch-manipulation"
+    <div
+      ref={containerRef}
+      onPointerDown={handleContainerPointerDown}
+      onPointerMove={handleContainerPointerMove}
+      onPointerUp={handleContainerPointerUpOrCancel}
+      onPointerCancel={handleContainerPointerUpOrCancel}
+      onPointerLeave={handleContainerPointerUpOrCancel}
+      onWheel={handleWheel}
+      style={{ touchAction: 'none' }}
+      className={`relative flex-1 min-h-0 w-full blueprint-grid-bg overflow-hidden flex items-center justify-center p-1.5 sm:p-3 lg:p-4 select-none ${
+        isZoomed ? 'cursor-grab active:cursor-grabbing' : ''
+      }`}
+    >
+      {/* Zoomable & Pannable Blueprint Stage */}
+      <div
+        className="w-full h-full flex items-center justify-center will-change-transform"
+        style={{
+          transform: `translate3d(${transform.tx}px, ${transform.ty}px, 0) scale(${transform.scale})`,
+          transformOrigin: 'center center',
+        }}
       >
-        <defs>
-          {/* Architectural subtle drafting grid inside SVG */}
-          <pattern id={`bp-grid-${level.id}`} width="40" height="40" patternUnits="userSpaceOnUse">
-            <path
-              d="M 40 0 L 0 0 0 40"
-              fill="none"
-              stroke="#1e3a5f"
-              strokeWidth="0.7"
-              strokeOpacity="0.45"
-            />
-          </pattern>
-          <filter id="teal-glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#2dd4bf" floodOpacity="0.6" />
-          </filter>
-          <filter id="amber-glow" x="-20%" y="-20%" width="140%" height="140%">
-            <feDropShadow dx="0" dy="0" stdDeviation="5" floodColor="#f59e0b" floodOpacity="0.75" />
-          </filter>
-        </defs>
+        <svg
+          viewBox={`0 0 ${vw} ${vh}`}
+          preserveAspectRatio="xMidYMid meet"
+          role="img"
+          aria-label={`${level.title} — ${level.subtitle}`}
+          className="w-full h-full max-w-6xl select-none"
+        >
+          <defs>
+            <pattern id={`bp-grid-${level.id}`} width="40" height="40" patternUnits="userSpaceOnUse">
+              <path
+                d="M 40 0 L 0 0 0 40"
+                fill="none"
+                stroke="#1e3a5f"
+                strokeWidth="0.7"
+                strokeOpacity="0.45"
+              />
+            </pattern>
+            <filter id="teal-glow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="0" stdDeviation="4.5" floodColor="#2dd4bf" floodOpacity="0.7" />
+            </filter>
+            <filter id="amber-glow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="0" stdDeviation="5.5" floodColor="#f59e0b" floodOpacity="0.8" />
+            </filter>
+          </defs>
 
-        {/* Drawing Sheet Frame */}
-        <rect
-          x="12"
-          y="12"
-          width={vw - 24}
-          height={vh - 24}
-          rx="6"
-          fill={`url(#bp-grid-${level.id})`}
-          stroke="#334155"
-          strokeWidth="1.5"
-        />
+          {/* Drawing Sheet Frame */}
+          <rect
+            x="12"
+            y="12"
+            width={vw - 24}
+            height={vh - 24}
+            rx="6"
+            fill={`url(#bp-grid-${level.id})`}
+            stroke="#334155"
+            strokeWidth="1.5"
+          />
 
-        {/* Corner Registration Marks */}
-        <g stroke="#475569" strokeWidth="1.5" fill="none">
-          <path d="M 22 36 V 22 H 36" />
-          <path d={`M ${vw - 36} 22 H ${vw - 22} V 36`} />
-          <path d={`M 22 ${vh - 36} V ${vh - 22} H 36`} />
-          <path d={`M ${vw - 36} ${vh - 22} H ${vw - 22} V ${vh - 36}`} />
-        </g>
+          {/* Corner Registration Marks */}
+          <g stroke="#475569" strokeWidth="1.5" fill="none">
+            <path d="M 22 36 V 22 H 36" />
+            <path d={`M ${vw - 36} 22 H ${vw - 22} V 36`} />
+            <path d={`M 22 ${vh - 36} V ${vh - 22} H 36`} />
+            <path d={`M ${vw - 36} ${vh - 22} H ${vw - 22} V ${vh - 36}`} />
+          </g>
 
-        {/* Quiet Sheet Identifier in Top-Left Corner of Blueprint */}
-        <g className="font-mono-tech" fill="#64748b" fontSize="12">
-          <text x="34" y="38">
-            {level.sheetNumber} · {level.scaleLabel}
-          </text>
-        </g>
-
-        {/* Base Structural Architecture Geometry */}
-        <g aria-hidden="true">
-          {level.basePaths.map((p, idx) => (
-            <path
-              key={`base-${idx}`}
-              d={p.d}
-              fill={p.fill ?? 'none'}
-              fillOpacity={p.fillOpacity ?? 1}
-              stroke={p.stroke ?? '#cbd5e1'}
-              strokeWidth={p.strokeWidth ?? 2}
-              strokeDasharray={p.strokeDasharray}
-              strokeLinecap={p.strokeLinecap ?? 'round'}
-              strokeLinejoin={p.strokeLinejoin ?? 'round'}
-              opacity={p.opacity ?? 1}
-            />
-          ))}
-        </g>
-
-        {/* Architectural Hatching & Technical Details */}
-        <g aria-hidden="true">
-          {level.detailPaths.map((p, idx) => (
-            <path
-              key={`detail-${idx}`}
-              d={p.d}
-              fill={p.fill ?? 'none'}
-              fillOpacity={p.fillOpacity ?? 1}
-              stroke={p.stroke ?? '#64748b'}
-              strokeWidth={p.strokeWidth ?? 1.4}
-              strokeDasharray={p.strokeDasharray}
-              strokeLinecap={p.strokeLinecap ?? 'round'}
-              strokeLinejoin={p.strokeLinejoin ?? 'round'}
-              opacity={p.opacity ?? 0.9}
-            />
-          ))}
-        </g>
-
-        {/* Dimension Witness Lines */}
-        <g aria-hidden="true" className="font-mono-tech" fontSize="11" fill="#64748b">
-          {level.dimensions.map((dim, idx) => {
-            const isVertical = Math.abs(dim.x1 - dim.x2) < 2;
-            const mx = (dim.x1 + dim.x2) / 2;
-            const my = (dim.y1 + dim.y2) / 2;
-            return (
-              <g key={`dim-${idx}`}>
-                <line
-                  x1={dim.x1}
-                  y1={dim.y1}
-                  x2={dim.x2}
-                  y2={dim.y2}
-                  stroke="#334155"
-                  strokeWidth="1.2"
-                />
-                {isVertical ? (
-                  <>
-                    <line x1={dim.x1 - 5} y1={dim.y1} x2={dim.x1 + 5} y2={dim.y1} stroke="#475569" strokeWidth="1.2" />
-                    <line x1={dim.x2 - 5} y1={dim.y2} x2={dim.x2 + 5} y2={dim.y2} stroke="#475569" strokeWidth="1.2" />
-                    <text
-                      x={mx - 8}
-                      y={my}
-                      textAnchor="middle"
-                      transform={`rotate(-90 ${mx - 8} ${my})`}
-                    >
-                      {dim.label}
-                    </text>
-                  </>
-                ) : (
-                  <>
-                    <line x1={dim.x1} y1={dim.y1 - 5} x2={dim.x1} y2={dim.y1 + 5} stroke="#475569" strokeWidth="1.2" />
-                    <line x1={dim.x2} y1={dim.y2 - 5} x2={dim.x2} y2={dim.y2 + 5} stroke="#475569" strokeWidth="1.2" />
-                    <text x={mx} y={my - 6} textAnchor="middle">
-                      {dim.label}
-                    </text>
-                  </>
-                )}
-              </g>
-            );
-          })}
-        </g>
-
-        {/* Static Architectural Notes */}
-        <g aria-hidden="true" className="font-mono-tech" fontSize="11" fill="#64748b">
-          {level.annotations.map((note, idx) => (
-            <text key={`note-${idx}`} x={note.x} y={note.y} textAnchor={note.anchor ?? 'start'}>
-              {note.text}
+          {/* Quiet Sheet Identifier */}
+          <g className="font-mono-tech" fill="#64748b" fontSize="12">
+            <text x="34" y="38">
+              {level.sheetNumber} · {level.scaleLabel}
             </text>
-          ))}
-        </g>
+          </g>
 
-        {/* Highlight Geometry Layer (renders glowing structural member on selection / hit / amber flash) */}
-        <g aria-hidden="true">
-          {level.hotspots.map((hotspot) => {
-            const isStudySelected = mode === 'estudio' && selectedStudyId === hotspot.id;
-            const isFound = mode === 'identificar' && foundIds.has(hotspot.id);
-            const isCorrectFlash = lastCorrectId === hotspot.id;
-            const isAmberFlash = flashTargetId === hotspot.id;
-            const isWrong = wrongTapId === hotspot.id;
+          {/* Base Structural Architecture Geometry */}
+          <g aria-hidden="true">
+            {level.basePaths.map((p, idx) => (
+              <path
+                key={`base-${idx}`}
+                d={p.d}
+                fill={p.fill ?? 'none'}
+                fillOpacity={p.fillOpacity ?? 1}
+                stroke={p.stroke ?? '#cbd5e1'}
+                strokeWidth={p.strokeWidth ?? 2}
+                strokeDasharray={p.strokeDasharray}
+                strokeLinecap={p.strokeLinecap ?? 'round'}
+                strokeLinejoin={p.strokeLinejoin ?? 'round'}
+                opacity={p.opacity ?? 1}
+              />
+            ))}
+          </g>
 
-            const showTeal = isStudySelected || isCorrectFlash || isFound;
-            if (!showTeal && !isAmberFlash && !isWrong) return null;
+          {/* Architectural Hatching & Technical Details */}
+          <g aria-hidden="true">
+            {level.detailPaths.map((p, idx) => (
+              <path
+                key={`detail-${idx}`}
+                d={p.d}
+                fill={p.fill ?? 'none'}
+                fillOpacity={p.fillOpacity ?? 1}
+                stroke={p.stroke ?? '#64748b'}
+                strokeWidth={p.strokeWidth ?? 1.4}
+                strokeDasharray={p.strokeDasharray}
+                strokeLinecap={p.strokeLinecap ?? 'round'}
+                strokeLinejoin={p.strokeLinejoin ?? 'round'}
+                opacity={p.opacity ?? 0.9}
+              />
+            ))}
+          </g>
 
-            const strokeColor = isAmberFlash
-              ? '#f59e0b'
-              : isWrong
-                ? '#f87171'
-                : '#2dd4bf';
-            const fillColor = isAmberFlash
-              ? '#f59e0b'
-              : isWrong
-                ? '#f87171'
-                : '#2dd4bf';
-            const fillAlpha = isFound && !isCorrectFlash && !isStudySelected ? 0.14 : 0.24;
-
-            return (
-              <g
-                key={`hl-${hotspot.id}`}
-                className={isAmberFlash ? 'animate-amber-flash' : undefined}
-                filter={isAmberFlash ? 'url(#amber-glow)' : showTeal ? 'url(#teal-glow)' : undefined}
-              >
-                {hotspot.highlightFillPaths?.map((d, i) => (
-                  <path key={`hf-${i}`} d={d} fill={fillColor} fillOpacity={fillAlpha} stroke="none" />
-                ))}
-                {hotspot.highlightPaths.map((d, i) => (
-                  <path
-                    key={`hs-${i}`}
-                    d={d}
-                    fill="none"
-                    stroke={strokeColor}
-                    strokeWidth={isAmberFlash || isStudySelected || isCorrectFlash ? 4.2 : 2.6}
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    opacity={isFound && !isCorrectFlash && !isStudySelected ? 0.72 : 1}
+          {/* Dimension Witness Lines */}
+          <g aria-hidden="true" className="font-mono-tech" fontSize="11" fill="#64748b">
+            {level.dimensions.map((dim, idx) => {
+              const isVertical = Math.abs(dim.x1 - dim.x2) < 2;
+              const mx = (dim.x1 + dim.x2) / 2;
+              const my = (dim.y1 + dim.y2) / 2;
+              return (
+                <g key={`dim-${idx}`}>
+                  <line
+                    x1={dim.x1}
+                    y1={dim.y1}
+                    x2={dim.x2}
+                    y2={dim.y2}
+                    stroke="#334155"
+                    strokeWidth="1.2"
                   />
-                ))}
-              </g>
-            );
-          })}
-        </g>
-
-        {/* Interactive Hotspot Targets (Generous Thumb Hitboxes + Crisp Reticles) */}
-        <g>
-          {level.hotspots.map((hotspot) => {
-            const { cx, cy, hitR } = getCoords(hotspot);
-            const isStudySelected = mode === 'estudio' && selectedStudyId === hotspot.id;
-            const isFound = mode === 'identificar' && foundIds.has(hotspot.id);
-            const isCorrectFlash = lastCorrectId === hotspot.id;
-            const isAmberFlash = flashTargetId === hotspot.id;
-            const isWrong = wrongTapId === hotspot.id;
-            const hasMissHistory = (missedCounts[hotspot.id] ?? 0) > 0 && mode === 'estudio';
-
-            const nodeStroke = isAmberFlash
-              ? '#f59e0b'
-              : isWrong
-                ? '#f87171'
-                : isStudySelected || isCorrectFlash || isFound
-                  ? '#2dd4bf'
-                  : '#f59e0b';
-
-            const nodeFill = isAmberFlash
-              ? '#f59e0b'
-              : isWrong
-                ? '#7f1d1d'
-                : isStudySelected || isCorrectFlash
-                  ? '#2dd4bf'
-                  : isFound
-                    ? '#134e4a'
-                    : '#0f172a';
-
-            const labelTextColor =
-              isAmberFlash || isStudySelected || isCorrectFlash
-                ? '#0f172a'
-                : isFound
-                  ? '#5eead4'
-                  : '#f8fafc';
-
-            return (
-              <g
-                key={hotspot.id}
-                role="button"
-                tabIndex={disabled ? -1 : 0}
-                aria-label={
-                  mode === 'estudio'
-                    ? `${hotspot.variants.formal.term} (${hotspot.english})`
-                    : `Punto ${hotspot.code}`
-                }
-                onClick={() => !disabled && onSelectHotspot(hotspot)}
-                onKeyDown={(e) => handleKeyDown(e, hotspot)}
-                className={`${disabled ? 'cursor-default' : 'cursor-pointer'} outline-none focus-visible:opacity-100 group`}
-              >
-                {/* Invisible generous hit region on structural element lines */}
-                {hotspot.highlightPaths.map((d, i) => (
-                  <path
-                    key={`hit-path-${i}`}
-                    d={d}
-                    fill="none"
-                    stroke="transparent"
-                    strokeWidth="36"
-                    strokeLinecap="round"
-                  />
-                ))}
-
-                {/* Generous invisible thumb-friendly circular touch target (>= 45px on 375px screen) */}
-                <circle cx={cx} cy={cy} r={hitR} fill="transparent" />
-
-                {/* Subtle outer reticle ring on hover / focus / active */}
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={isAmberFlash || isStudySelected || isCorrectFlash ? 24 : 20}
-                  fill="none"
-                  stroke={nodeStroke}
-                  strokeWidth={isAmberFlash || isStudySelected ? 2 : 1.2}
-                  strokeDasharray={isAmberFlash || isStudySelected || isFound ? undefined : '4 3'}
-                  opacity={
-                    isAmberFlash || isStudySelected || isCorrectFlash
-                      ? 0.9
-                      : isFound
-                        ? 0.6
-                        : 0.48
-                  }
-                  className={
-                    isAmberFlash
-                      ? 'animate-amber-flash'
-                      : isCorrectFlash
-                        ? 'animate-teal-pop'
-                        : 'transition-opacity duration-150 group-hover:opacity-100'
-                  }
-                />
-
-                {/* Architectural crosshair ticks */}
-                <g
-                  stroke={nodeStroke}
-                  strokeWidth="1.4"
-                  opacity={isStudySelected || isAmberFlash ? 0.95 : 0.6}
-                >
-                  <line x1={cx - 25} y1={cy} x2={cx - 17} y2={cy} />
-                  <line x1={cx + 17} y1={cy} x2={cx + 25} y2={cy} />
-                  <line x1={cx} y1={cy - 25} x2={cx} y2={cy - 17} />
-                  <line x1={cx} y1={cy + 17} x2={cx} y2={cy + 25} />
+                  {isVertical ? (
+                    <>
+                      <line x1={dim.x1 - 5} y1={dim.y1} x2={dim.x1 + 5} y2={dim.y1} stroke="#475569" strokeWidth="1.2" />
+                      <line x1={dim.x2 - 5} y1={dim.y2} x2={dim.x2 + 5} y2={dim.y2} stroke="#475569" strokeWidth="1.2" />
+                      <text
+                        x={mx - 8}
+                        y={my}
+                        textAnchor="middle"
+                        transform={`rotate(-90 ${mx - 8} ${my})`}
+                      >
+                        {dim.label}
+                      </text>
+                    </>
+                  ) : (
+                    <>
+                      <line x1={dim.x1} y1={dim.y1 - 5} x2={dim.x1} y2={dim.y1 + 5} stroke="#475569" strokeWidth="1.2" />
+                      <line x1={dim.x2} y1={dim.y2 - 5} x2={dim.x2} y2={dim.y2 + 5} stroke="#475569" strokeWidth="1.2" />
+                      <text x={mx} y={my - 6} textAnchor="middle">
+                        {dim.label}
+                      </text>
+                    </>
+                  )}
                 </g>
+              );
+            })}
+          </g>
 
-                {/* Central Node Marker */}
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r="13.5"
-                  fill={nodeFill}
-                  stroke={nodeStroke}
-                  strokeWidth="2.2"
-                  className={isWrong ? 'animate-subtle-shake' : undefined}
-                />
+          {/* Static Architectural Notes */}
+          <g aria-hidden="true" className="font-mono-tech" fontSize="11" fill="#64748b">
+            {level.annotations.map((note, idx) => (
+              <text key={`note-${idx}`} x={note.x} y={note.y} textAnchor={note.anchor ?? 'start'}>
+                {note.text}
+              </text>
+            ))}
+          </g>
 
-                {/* Inner Symbol: Checkmark if found in Identificar, Code in Estudio, Dot in active hunt */}
-                {isFound && mode === 'identificar' ? (
-                  <path
-                    d={`M ${cx - 5} ${cy} L ${cx - 1.5} ${cy + 3.8} L ${cx + 5.5} ${cy - 4.2}`}
-                    fill="none"
-                    stroke={isCorrectFlash ? '#0f172a' : '#2dd4bf'}
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                ) : mode === 'estudio' ? (
-                  <text
-                    x={cx}
-                    y={cy + 4}
-                    textAnchor="middle"
-                    className="font-mono-tech font-bold"
-                    fontSize="10.5"
-                    fill={labelTextColor}
-                  >
-                    {hotspot.code}
-                  </text>
-                ) : (
+          {/* Highlight Geometry Layer (Aimed Preview / Study Selected / Found / Correct / Amber Flash) */}
+          <g aria-hidden="true">
+            {level.hotspots.map((hotspot) => {
+              const isAimed = aimedId === hotspot.id;
+              const isFound = mode === 'identificar' && foundIds.has(hotspot.id);
+              const isCorrectFlash = lastCorrectId === hotspot.id;
+              const isAmberFlash = flashTargetId === hotspot.id;
+              const isWrong = wrongTapId === hotspot.id;
+
+              if (!isAimed && !isFound && !isCorrectFlash && !isAmberFlash && !isWrong) return null;
+
+              const strokeColor = isAmberFlash
+                ? '#f59e0b'
+                : isWrong
+                  ? '#f87171'
+                  : isAimed && mode !== 'estudio'
+                    ? '#f59e0b'
+                    : '#2dd4bf';
+
+              const fillColor = isAmberFlash
+                ? '#f59e0b'
+                : isWrong
+                  ? '#f87171'
+                  : isAimed && mode !== 'estudio'
+                    ? '#f59e0b'
+                    : '#2dd4bf';
+
+              const fillAlpha =
+                isAimed || isCorrectFlash || isAmberFlash
+                  ? 0.28
+                  : isFound
+                    ? 0.14
+                    : 0.22;
+
+              return (
+                <g
+                  key={`hl-${hotspot.id}`}
+                  className={isAmberFlash ? 'animate-amber-flash' : undefined}
+                  filter={
+                    isAmberFlash || (isAimed && mode !== 'estudio')
+                      ? 'url(#amber-glow)'
+                      : isAimed || isCorrectFlash
+                        ? 'url(#teal-glow)'
+                        : undefined
+                  }
+                >
+                  {hotspot.highlightFillPaths?.map((d, i) => (
+                    <path key={`hf-${i}`} d={d} fill={fillColor} fillOpacity={fillAlpha} stroke="none" />
+                  ))}
+                  {hotspot.highlightPaths.map((d, i) => (
+                    <path
+                      key={`hs-${i}`}
+                      d={d}
+                      fill="none"
+                      stroke={strokeColor}
+                      strokeWidth={isAmberFlash || isAimed || isCorrectFlash ? 4.4 : 2.6}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity={isFound && !isCorrectFlash && !isAimed ? 0.72 : 1}
+                    />
+                  ))}
+                </g>
+              );
+            })}
+          </g>
+
+          {/* Interactive Hotspot Targets (Generous Hitboxes + Aim Pulse + Hold Progress Ring) */}
+          <g>
+            {level.hotspots.map((hotspot) => {
+              const { cx, cy, hitR } = getCoords(hotspot);
+              const isAimed = aimedId === hotspot.id;
+              const isHolding = holdingId === hotspot.id;
+              const isFound = mode === 'identificar' && foundIds.has(hotspot.id);
+              const isCorrectFlash = lastCorrectId === hotspot.id;
+              const isAmberFlash = flashTargetId === hotspot.id;
+              const isWrong = wrongTapId === hotspot.id;
+              const hasMissHistory = (missedCounts[hotspot.id] ?? 0) > 0 && mode === 'estudio';
+
+              const nodeStroke = isAmberFlash
+                ? '#f59e0b'
+                : isWrong
+                  ? '#f87171'
+                  : isCorrectFlash || (isAimed && mode === 'estudio') || isFound
+                    ? '#2dd4bf'
+                    : '#f59e0b';
+
+              const nodeFill = isAmberFlash
+                ? '#f59e0b'
+                : isWrong
+                  ? '#7f1d1d'
+                  : isCorrectFlash || (isAimed && mode === 'estudio')
+                    ? '#2dd4bf'
+                    : isAimed
+                      ? '#f59e0b'
+                      : isFound
+                        ? '#134e4a'
+                        : '#0f172a';
+
+              const labelTextColor =
+                isAmberFlash || isCorrectFlash || isAimed
+                  ? '#0f172a'
+                  : isFound
+                    ? '#5eead4'
+                    : '#f8fafc';
+
+              const ringR = 27 * uiScale;
+              const ringCirc = 2 * Math.PI * ringR;
+              const ringOffset = ringCirc * (1 - holdProgress);
+
+              return (
+                <g
+                  key={hotspot.id}
+                  role="button"
+                  tabIndex={disabled ? -1 : 0}
+                  aria-label={
+                    mode === 'estudio'
+                      ? `${formatCallout(hotspot, region)} (${hotspot.english})`
+                      : `Punto ${hotspot.code}`
+                  }
+                  onPointerDown={(e) => handleHotspotPointerDown(e, hotspot)}
+                  onKeyDown={(e) => handleHotspotKeyDown(e, hotspot)}
+                  className={`${disabled ? 'cursor-default' : 'cursor-pointer'} outline-none group`}
+                >
+                  {/* Invisible generous hit region along the architectural member */}
+                  {hotspot.highlightPaths.map((d, i) => (
+                    <path
+                      key={`hit-path-${i}`}
+                      d={d}
+                      fill="none"
+                      stroke="transparent"
+                      strokeWidth={34 * hitScale}
+                      strokeLinecap="round"
+                    />
+                  ))}
+
+                  {/* Generous thumb-friendly circular touch target */}
+                  <circle cx={cx} cy={cy} r={hitR} fill="transparent" />
+
+                  {/* Pulsing Preview / Aim Ring */}
+                  {isAimed && !isHolding && (
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={27 * uiScale}
+                      fill="none"
+                      stroke={mode === 'estudio' ? '#2dd4bf' : '#f59e0b'}
+                      strokeWidth={2.2 * uiScale}
+                      className="animate-aim-pulse"
+                    />
+                  )}
+
+                  {/* 600ms Press-and-Hold Radial Progress Ring */}
+                  {isHolding && (
+                    <g aria-hidden="true">
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={ringR}
+                        fill="none"
+                        stroke="#0f172a"
+                        strokeOpacity="0.8"
+                        strokeWidth={5 * uiScale}
+                      />
+                      <circle
+                        cx={cx}
+                        cy={cy}
+                        r={ringR}
+                        fill="none"
+                        stroke="#2dd4bf"
+                        strokeWidth={4 * uiScale}
+                        strokeLinecap="round"
+                        strokeDasharray={ringCirc}
+                        strokeDashoffset={ringOffset}
+                        transform={`rotate(-90 ${cx} ${cy})`}
+                      />
+                    </g>
+                  )}
+
+                  {/* Outer blueprint reticle ring */}
                   <circle
                     cx={cx}
                     cy={cy}
-                    r="3.8"
-                    fill={
-                      isAmberFlash || isCorrectFlash
-                        ? '#0f172a'
-                        : isWrong
-                          ? '#fecaca'
-                          : '#f59e0b'
+                    r={(isAmberFlash || isAimed || isCorrectFlash ? 22 : 19) * uiScale}
+                    fill="none"
+                    stroke={nodeStroke}
+                    strokeWidth={(isAmberFlash || isAimed ? 2 : 1.2) * uiScale}
+                    strokeDasharray={isAmberFlash || isAimed || isFound ? undefined : '4 3'}
+                    opacity={
+                      isAmberFlash || isAimed || isCorrectFlash
+                        ? 0.95
+                        : isFound
+                          ? 0.65
+                          : 0.5
+                    }
+                    className={
+                      isAmberFlash
+                        ? 'animate-amber-flash'
+                        : isCorrectFlash
+                          ? 'animate-teal-pop'
+                          : 'transition-opacity duration-150 group-hover:opacity-100'
                     }
                   />
-                )}
 
-                {/* Subtle missed-history indicator ring in Estudio mode */}
-                {hasMissHistory && !isStudySelected && (
+                  {/* Architectural crosshair ticks */}
+                  <g
+                    stroke={nodeStroke}
+                    strokeWidth={1.4 * uiScale}
+                    opacity={isAimed || isAmberFlash ? 0.95 : 0.6}
+                  >
+                    <line x1={cx - 24 * uiScale} y1={cy} x2={cx - 16 * uiScale} y2={cy} />
+                    <line x1={cx + 16 * uiScale} y1={cy} x2={cx + 24 * uiScale} y2={cy} />
+                    <line x1={cx} y1={cy - 24 * uiScale} x2={cx} y2={cy - 16 * uiScale} />
+                    <line x1={cx} y1={cy + 16 * uiScale} x2={cx} y2={cy + 24 * uiScale} />
+                  </g>
+
+                  {/* Central Node Marker */}
                   <circle
-                    cx={cx + 12}
-                    cy={cy - 12}
-                    r="4"
-                    fill="#f59e0b"
-                    stroke="#0f172a"
-                    strokeWidth="1.5"
+                    cx={cx}
+                    cy={cy}
+                    r={13.5 * uiScale}
+                    fill={nodeFill}
+                    stroke={nodeStroke}
+                    strokeWidth={2.2 * uiScale}
+                    className={isWrong ? 'animate-subtle-shake' : undefined}
                   />
-                )}
-              </g>
-            );
-          })}
-        </g>
 
-        {/* Floating Score / Time Delta Callout directly at tapped point */}
-        {feedback && feedbackCoords && (
-          <g
-            key={feedback.nonce}
-            className="pointer-events-none animate-teal-pop"
-            transform={`translate(${feedbackCoords.cx}, ${Math.max(48, feedbackCoords.cy - 34)})`}
-          >
-            <rect
-              x="-38"
-              y="-14"
-              width="76"
-              height="24"
-              rx="4"
-              fill={feedback.type === 'correct' ? '#0f172a' : '#451a03'}
-              stroke={feedback.type === 'correct' ? '#2dd4bf' : '#f59e0b'}
-              strokeWidth="1.6"
-            />
-            <text
-              x="0"
-              y="2"
-              textAnchor="middle"
-              className="font-mono-tech font-bold"
-              fontSize="12"
-              fill={feedback.type === 'correct' ? '#2dd4bf' : '#fbbf24'}
-            >
-              {feedback.type === 'correct'
-                ? `+${feedback.pointsDelta ?? 100}`
-                : feedback.timeDelta
-                  ? `${feedback.timeDelta}s`
-                  : 'ERROR'}
-            </text>
+                  {/* Inner Symbol */}
+                  {isFound && mode === 'identificar' && !isAimed ? (
+                    <path
+                      d={`M ${cx - 5 * uiScale} ${cy} L ${cx - 1.5 * uiScale} ${cy + 3.8 * uiScale} L ${cx + 5.5 * uiScale} ${cy - 4.2 * uiScale}`}
+                      fill="none"
+                      stroke={isCorrectFlash ? '#0f172a' : '#2dd4bf'}
+                      strokeWidth={2.4 * uiScale}
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  ) : mode === 'estudio' || isAimed ? (
+                    <text
+                      x={cx}
+                      y={cy + 3.8 * uiScale}
+                      textAnchor="middle"
+                      className="font-mono-tech font-bold"
+                      fontSize={10.5 * uiScale}
+                      fill={labelTextColor}
+                    >
+                      {hotspot.code}
+                    </text>
+                  ) : (
+                    <circle
+                      cx={cx}
+                      cy={cy}
+                      r={3.8 * uiScale}
+                      fill={
+                        isAmberFlash || isCorrectFlash
+                          ? '#0f172a'
+                          : isWrong
+                            ? '#fecaca'
+                            : '#f59e0b'
+                      }
+                    />
+                  )}
+
+                  {/* Missed-history corner dot in Estudio mode */}
+                  {hasMissHistory && !isAimed && (
+                    <circle
+                      cx={cx + 12 * uiScale}
+                      cy={cy - 12 * uiScale}
+                      r={4 * uiScale}
+                      fill="#f59e0b"
+                      stroke="#0f172a"
+                      strokeWidth={1.5 * uiScale}
+                    />
+                  )}
+                </g>
+              );
+            })}
           </g>
-        )}
-      </svg>
+
+          {/* Floating Aim / Preview Pointer Tag (Non-spoiler in Quiz/Timed, Name in Study) */}
+          {aimedHotspot && aimedCoords && !feedback && (
+            (() => {
+              const label =
+                mode === 'estudio'
+                  ? formatCallout(aimedHotspot, region)
+                  : `Punto ${aimedHotspot.code}`;
+              const estWidth = Math.max(88, label.length * 7.8 + 24) * uiScale;
+              const tagH = 26 * uiScale;
+              const placeBelow = aimedCoords.cy < 95;
+              const ty = placeBelow
+                ? aimedCoords.cy + 38 * uiScale
+                : aimedCoords.cy - 40 * uiScale;
+              const clampedX = Math.min(
+                vw - estWidth / 2 - 16,
+                Math.max(estWidth / 2 + 16, aimedCoords.cx)
+              );
+
+              return (
+                <g
+                  className="pointer-events-none"
+                  transform={`translate(${clampedX}, ${ty})`}
+                >
+                  <rect
+                    x={-estWidth / 2}
+                    y={-tagH / 2}
+                    width={estWidth}
+                    height={tagH}
+                    rx={5 * uiScale}
+                    fill="#0f172a"
+                    fillOpacity="0.94"
+                    stroke={mode === 'estudio' ? '#2dd4bf' : '#f59e0b'}
+                    strokeWidth={1.6 * uiScale}
+                  />
+                  <text
+                    x="0"
+                    y={4 * uiScale}
+                    textAnchor="middle"
+                    className="font-mono-tech font-bold"
+                    fontSize={11.5 * uiScale}
+                    fill={mode === 'estudio' ? '#5eead4' : '#fbbf24'}
+                  >
+                    {label}
+                  </text>
+                </g>
+              );
+            })()
+          )}
+
+          {/* Floating Score / Time Delta Callout directly at confirmed point */}
+          {feedback && feedbackCoords && (
+            <g
+              key={feedback.nonce}
+              className="pointer-events-none animate-teal-pop"
+              transform={`translate(${feedbackCoords.cx}, ${Math.max(48, feedbackCoords.cy - 36 * uiScale)})`}
+            >
+              <rect
+                x={-40 * uiScale}
+                y={-14 * uiScale}
+                width={80 * uiScale}
+                height={25 * uiScale}
+                rx={4 * uiScale}
+                fill={feedback.type === 'correct' ? '#0f172a' : '#451a03'}
+                stroke={feedback.type === 'correct' ? '#2dd4bf' : '#f59e0b'}
+                strokeWidth={1.6 * uiScale}
+              />
+              <text
+                x="0"
+                y={3 * uiScale}
+                textAnchor="middle"
+                className="font-mono-tech font-bold"
+                fontSize={12 * uiScale}
+                fill={feedback.type === 'correct' ? '#2dd4bf' : '#fbbf24'}
+              >
+                {feedback.type === 'correct'
+                  ? `+${feedback.pointsDelta ?? 100}`
+                  : feedback.timeDelta
+                    ? `${feedback.timeDelta}s`
+                    : 'ERROR'}
+              </text>
+            </g>
+          )}
+        </svg>
+      </div>
+
+      {/* Compact Floating Zoom Controls (Bottom-Right Corner) */}
+      <div
+        onPointerDown={(e) => e.stopPropagation()}
+        onWheel={(e) => e.stopPropagation()}
+        aria-label="Controles de zoom del plano"
+        className="absolute bottom-2.5 right-2.5 sm:bottom-4 sm:right-4 z-10 flex items-center gap-1 rounded-lg border border-slate-700/90 bg-[#0f172a]/92 p-1 shadow-lg backdrop-blur-xs"
+      >
+        <button
+          type="button"
+          onClick={() => zoomBy(-0.5)}
+          disabled={transform.scale <= MIN_ZOOM + 0.01}
+          aria-label="Alejar plano"
+          title="Alejar"
+          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 hover:text-white disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.96] transition"
+        >
+          <Minus className="w-4 h-4" aria-hidden="true" />
+        </button>
+
+        <span
+          aria-live="polite"
+          className="font-mono-tech text-[11px] font-bold text-slate-300 px-1.5 min-w-[38px] text-center select-none"
+        >
+          {transform.scale.toFixed(1)}×
+        </span>
+
+        <button
+          type="button"
+          onClick={() => zoomBy(0.5)}
+          disabled={transform.scale >= MAX_ZOOM - 0.01}
+          aria-label="Acercar plano"
+          title="Acercar"
+          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 hover:text-white disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.96] transition"
+        >
+          <Plus className="w-4 h-4" aria-hidden="true" />
+        </button>
+
+        <button
+          type="button"
+          onClick={resetZoom}
+          disabled={!isZoomed}
+          aria-label="Restablecer zoom y encuadre"
+          title="Ajustar a pantalla"
+          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md border-l border-slate-800 text-amber-400 hover:bg-slate-800 hover:text-amber-300 disabled:text-slate-600 disabled:hover:bg-transparent active:scale-[0.96] transition"
+        >
+          <Maximize2 className="w-4 h-4" aria-hidden="true" />
+        </button>
+      </div>
     </div>
   );
 };

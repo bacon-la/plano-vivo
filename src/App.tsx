@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  BookOpen,
   Check,
+  ChevronLeft,
+  ChevronRight,
   Heart,
   Play,
   RotateCcw,
@@ -19,9 +22,9 @@ import {
   type RegionCode,
 } from './data/blueprints';
 import { BlueprintCanvas, type CanvasFeedback } from './components/BlueprintCanvas';
+import { FlashcardModal } from './components/FlashcardModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
-import { StudyCard } from './components/StudyCard';
 import { playCompleteSound, playCorrectSound, playTapSound, playWrongSound } from './utils/sound';
 import { speakSpanish, stopSpeaking } from './utils/speech';
 import {
@@ -90,10 +93,12 @@ export default function App() {
   const [roundEnded, setRoundEnded] = useState(false);
   const [isNewHigh, setIsNewHigh] = useState(false);
 
-  // Study mode selection
-  const [selectedStudyId, setSelectedStudyId] = useState<string | null>(
-    () => getLevelById('estructura-techo').hotspots[0]?.id ?? null
-  );
+  // Two-step preview / aim state (used across Quiz, Timed, and Study modes)
+  const [aimedId, setAimedId] = useState<string | null>(null);
+
+  // Full-screen Flashcard Modal state + last answered hotspot for "Ver ficha" in Quiz mode
+  const [flashcardHotspotId, setFlashcardHotspotId] = useState<string | null>(null);
+  const [lastAnsweredId, setLastAnsweredId] = useState<string | null>(null);
 
   // Transient visual feedback state
   const [flashTargetId, setFlashTargetId] = useState<string | null>(null);
@@ -135,6 +140,21 @@ export default function App() {
         ? rapidoTarget
         : null;
 
+  const aimedHotspot = useMemo(
+    () => (aimedId ? level.hotspots.find((h) => h.id === aimedId) ?? null : null),
+    [level.hotspots, aimedId]
+  );
+
+  const flashcardHotspot = useMemo(
+    () => (flashcardHotspotId ? level.hotspots.find((h) => h.id === flashcardHotspotId) ?? null : null),
+    [level.hotspots, flashcardHotspotId]
+  );
+
+  const lastAnsweredHotspot = useMemo(
+    () => (lastAnsweredId ? level.hotspots.find((h) => h.id === lastAnsweredId) ?? null : null),
+    [level.hotspots, lastAnsweredId]
+  );
+
   const resetRound = useCallback(
     (nextLevelId: LevelId, nextMode: GameMode, autoSpeak = false) => {
       clearFeedbackTimers();
@@ -157,6 +177,8 @@ export default function App() {
       setLastCorrectId(null);
       setCanvasFeedback(null);
       setBannerStatus(null);
+      setFlashcardHotspotId(null);
+      setLastAnsweredId(null);
       setTimeLeft(RAPIDO_DURATION_SEC);
       setRapidoRunning(false);
 
@@ -164,20 +186,21 @@ export default function App() {
         const nextQueue = buildPrioritizedQueue(targetLevel.hotspots, currentMissed);
         setQueue(nextQueue);
         setQueueIndex(0);
+        setAimedId(null);
         if (autoSpeak && nextQueue[0]) {
           speakIfEnabled(nextQueue[0].variants[progressRef.current.region].spoken);
         }
       } else if (nextMode === 'rapido') {
         const first = pickWeightedNextHotspot(targetLevel.hotspots, currentMissed);
         setRapidoTarget(first);
+        setAimedId(null);
       } else {
-        setSelectedStudyId(targetLevel.hotspots[0]?.id ?? null);
+        setAimedId(targetLevel.hotspots[0]?.id ?? null);
       }
     },
     [clearFeedbackTimers, speakIfEnabled]
   );
 
-  // Clean up pending timers on unmount
   useEffect(() => {
     return () => {
       clearFeedbackTimers();
@@ -185,9 +208,9 @@ export default function App() {
     };
   }, [clearFeedbackTimers]);
 
-  // Rápido 60-second countdown timer
+  // Rápido 60-second countdown timer (pauses cleanly while inspecting a flashcard)
   useEffect(() => {
-    if (mode !== 'rapido' || !rapidoRunning || roundEnded) return;
+    if (mode !== 'rapido' || !rapidoRunning || roundEnded || flashcardHotspotId !== null) return;
     const interval = window.setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -198,12 +221,13 @@ export default function App() {
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [mode, rapidoRunning, roundEnded]);
+  }, [mode, rapidoRunning, roundEnded, flashcardHotspotId]);
 
   // Finish Rápido sprint when timer reaches 0
   useEffect(() => {
     if (mode === 'rapido' && rapidoRunning && timeLeft <= 0 && !roundEnded) {
       setRapidoRunning(false);
+      setAimedId(null);
       setRoundEnded(true);
       const result = updateHighScore(progressRef.current, levelId, 'rapido', score);
       setProgress(result.progress);
@@ -229,10 +253,10 @@ export default function App() {
     setProgress(updated);
     saveProgress(updated);
 
-    // Speak active term in the newly chosen dialect
-    if (mode === 'estudio' && selectedStudyId) {
-      const hs = level.hotspots.find((h) => h.id === selectedStudyId);
-      if (hs && updated.voiceEnabled) speakSpanish(hs.variants[nextRegion].spoken, nextRegion);
+    if (flashcardHotspot) {
+      if (updated.voiceEnabled) speakSpanish(flashcardHotspot.variants[nextRegion].spoken, nextRegion);
+    } else if (mode === 'estudio' && aimedHotspot) {
+      if (updated.voiceEnabled) speakSpanish(aimedHotspot.variants[nextRegion].spoken, nextRegion);
     } else if (activeTarget && !roundEnded && (mode === 'identificar' || rapidoRunning)) {
       if (updated.voiceEnabled) speakSpanish(activeTarget.variants[nextRegion].spoken, nextRegion);
     }
@@ -260,6 +284,7 @@ export default function App() {
 
   const finishIdentificarRound = useCallback(
     (finalScore: number) => {
+      setAimedId(null);
       setRoundEnded(true);
       const result = updateHighScore(progressRef.current, levelId, 'identificar', finalScore);
       setProgress(result.progress);
@@ -269,174 +294,216 @@ export default function App() {
     [levelId]
   );
 
-  const handleSelectHotspot = (hotspot: BlueprintHotspot) => {
-    // ESTUDIO (Explore Mode)
-    if (mode === 'estudio') {
-      setSelectedStudyId(hotspot.id);
-      if (progress.sfxEnabled) playTapSound();
-      speakIfEnabled(hotspot.variants[region].spoken);
-      return;
-    }
+  // STEP 1 (Preview / Aim): Highlight part cleanly without submitting
+  const handlePreviewHotspot = useCallback(
+    (hotspot: BlueprintHotspot) => {
+      if (mode === 'estudio') {
+        setAimedId(hotspot.id);
+        if (progressRef.current.sfxEnabled) playTapSound();
+        speakIfEnabled(hotspot.variants[progressRef.current.region].spoken);
+        return;
+      }
 
-    if (roundEnded) return;
+      if (roundEnded) return;
+      if (mode === 'rapido' && !rapidoRunning) return;
 
-    // Ignore clicks in Rápido before starting the sprint
-    if (mode === 'rapido' && !rapidoRunning) {
-      handleStartRapido();
-      return;
-    }
+      setAimedId(hotspot.id);
+      if (progressRef.current.sfxEnabled) playTapSound();
+    },
+    [mode, roundEnded, rapidoRunning, speakIfEnabled]
+  );
 
-    if (!activeTarget) return;
+  // STEP 2 (Confirm / Lock In): Triggered by 600ms hold OR tapping "Confirmar" / "Ver ficha"
+  const handleConfirmHotspot = useCallback(
+    (hotspot: BlueprintHotspot) => {
+      // In Estudio mode, confirming opens the full-screen scrollable Flashcard Modal
+      if (mode === 'estudio') {
+        setAimedId(hotspot.id);
+        setFlashcardHotspotId(hotspot.id);
+        if (progressRef.current.sfxEnabled) playTapSound();
+        speakIfEnabled(hotspot.variants[progressRef.current.region].spoken);
+        return;
+      }
 
-    setTotalAttempts((n) => n + 1);
-    const isMatch = hotspot.id === activeTarget.id;
+      if (roundEnded) return;
+      if (mode === 'rapido' && !rapidoRunning) {
+        return;
+      }
+      if (!activeTarget) return;
 
-    if (isMatch) {
-      const nextStreak = streak + 1;
-      const mult = streakMultiplier(nextStreak);
-      const pts = Math.round(100 * mult);
-      const nextScore = score + pts;
+      // Clear preview highlight before evaluating
+      setAimedId(null);
+      setLastAnsweredId(activeTarget.id);
+      setTotalAttempts((n) => n + 1);
+      const isMatch = hotspot.id === activeTarget.id;
 
-      setScore(nextScore);
-      setStreak(nextStreak);
-      setBestStreak((b) => Math.max(b, nextStreak));
-      setCorrectCount((c) => c + 1);
-      setProgress((prev) => recordHit(prev, activeTarget.id));
+      if (isMatch) {
+        const nextStreak = streak + 1;
+        const mult = streakMultiplier(nextStreak);
+        const pts = Math.round(100 * mult);
+        const nextScore = score + pts;
 
-      setWrongTapId(null);
-      setFlashTargetId(null);
-      setLastCorrectId(hotspot.id);
-      setCanvasFeedback({
-        type: 'correct',
-        tappedId: hotspot.id,
-        targetId: activeTarget.id,
-        pointsDelta: pts,
-        nonce: Date.now(),
-      });
-      setBannerStatus({
-        kind: 'correct',
-        text: `Correcto · +${pts} pts · ${activeTarget.english}`,
-      });
+        setScore(nextScore);
+        setStreak(nextStreak);
+        setBestStreak((b) => Math.max(b, nextStreak));
+        setCorrectCount((c) => c + 1);
+        setProgress((prev) => recordHit(prev, activeTarget.id));
 
-      if (progress.sfxEnabled) playCorrectSound(nextStreak);
+        setWrongTapId(null);
+        setFlashTargetId(null);
+        setLastCorrectId(hotspot.id);
+        setCanvasFeedback({
+          type: 'correct',
+          tappedId: hotspot.id,
+          targetId: activeTarget.id,
+          pointsDelta: pts,
+          nonce: Date.now(),
+        });
+        setBannerStatus({
+          kind: 'correct',
+          text: `Correcto · +${pts} pts · ${activeTarget.english}`,
+        });
 
-      if (mode === 'identificar') {
-        const nextFound = new Set(foundIds);
-        nextFound.add(activeTarget.id);
-        setFoundIds(nextFound);
+        if (progressRef.current.sfxEnabled) playCorrectSound(nextStreak);
 
-        const nextIdx = queueIndex + 1;
-        if (nextIdx >= queue.length) {
-          scheduleTimeout(() => {
-            setLastCorrectId(null);
-            finishIdentificarRound(nextScore);
-          }, 520);
-        } else {
-          const nextTerm = queue[nextIdx];
+        if (mode === 'identificar') {
+          const nextFound = new Set(foundIds);
+          nextFound.add(activeTarget.id);
+          setFoundIds(nextFound);
+
+          const nextIdx = queueIndex + 1;
+          if (nextIdx >= queue.length) {
+            scheduleTimeout(() => {
+              setLastCorrectId(null);
+              finishIdentificarRound(nextScore);
+            }, 520);
+          } else {
+            const nextTerm = queue[nextIdx];
+            scheduleTimeout(() => {
+              setLastCorrectId(null);
+              setCanvasFeedback(null);
+              setQueueIndex(nextIdx);
+              speakIfEnabled(nextTerm.variants[progressRef.current.region].spoken);
+            }, 620);
+          }
+        } else if (mode === 'rapido') {
+          const nextTerm = pickWeightedNextHotspot(
+            level.hotspots,
+            progressRef.current.missedTerms,
+            activeTarget.id
+          );
           scheduleTimeout(() => {
             setLastCorrectId(null);
             setCanvasFeedback(null);
-            setQueueIndex(nextIdx);
-            setBannerStatus(null);
+            setRapidoTarget(nextTerm);
             speakIfEnabled(nextTerm.variants[progressRef.current.region].spoken);
-          }, 620);
+          }, 420);
         }
-      } else if (mode === 'rapido') {
-        const nextTerm = pickWeightedNextHotspot(
-          level.hotspots,
-          progressRef.current.missedTerms,
-          activeTarget.id
-        );
-        scheduleTimeout(() => {
-          setLastCorrectId(null);
-          setCanvasFeedback(null);
-          setRapidoTarget(nextTerm);
-          setBannerStatus(null);
-          speakIfEnabled(nextTerm.variants[progressRef.current.region].spoken);
-        }, 420);
-      }
-    } else {
-      // Wrong tap
-      setStreak(0);
-      setProgress((prev) => recordMiss(prev, activeTarget.id));
-      setMissedIdsInRound((prev) => {
-        const next = new Set(prev);
-        next.add(activeTarget.id);
-        return next;
-      });
-
-      setWrongTapId(hotspot.id);
-      setFlashTargetId(activeTarget.id);
-      if (progress.sfxEnabled) playWrongSound();
-
-      const tappedLabel = formatCallout(hotspot, region);
-      const targetLabel = formatCallout(activeTarget, region);
-
-      if (mode === 'rapido') {
-        setTimeLeft((t) => Math.max(0, t - 2));
-        setCanvasFeedback({
-          type: 'wrong',
-          tappedId: hotspot.id,
-          targetId: activeTarget.id,
-          timeDelta: -2,
-          nonce: Date.now(),
-        });
-        setBannerStatus({
-          kind: 'wrong',
-          text: `−2s · Eso es ${tappedLabel} — Mira ${targetLabel} en ámbar`,
-        });
-
-        scheduleTimeout(() => {
-          setWrongTapId(null);
-          setFlashTargetId(null);
-          setCanvasFeedback(null);
-        }, 1050);
       } else {
-        const nextLives = lives - 1;
-        setLives(nextLives);
-        setCanvasFeedback({
-          type: 'wrong',
-          tappedId: hotspot.id,
-          targetId: activeTarget.id,
-          nonce: Date.now(),
-        });
-        setBannerStatus({
-          kind: 'wrong',
-          text: `Eso es ${tappedLabel} — ${targetLabel} destella en ámbar`,
+        // Wrong answer
+        setStreak(0);
+        setProgress((prev) => recordMiss(prev, activeTarget.id));
+        setMissedIdsInRound((prev) => {
+          const next = new Set(prev);
+          next.add(activeTarget.id);
+          return next;
         });
 
-        if (nextLives <= 0) {
-          scheduleTimeout(() => {
-            finishIdentificarRound(score);
-          }, 950);
-        } else {
+        setWrongTapId(hotspot.id);
+        setFlashTargetId(activeTarget.id);
+        if (progressRef.current.sfxEnabled) playWrongSound();
+
+        const tappedLabel = formatCallout(hotspot, region);
+        const targetLabel = formatCallout(activeTarget, region);
+
+        if (mode === 'rapido') {
+          setTimeLeft((t) => Math.max(0, t - 2));
+          setCanvasFeedback({
+            type: 'wrong',
+            tappedId: hotspot.id,
+            targetId: activeTarget.id,
+            timeDelta: -2,
+            nonce: Date.now(),
+          });
+          setBannerStatus({
+            kind: 'wrong',
+            text: `−2s · Eso es ${tappedLabel} — Mira ${targetLabel} en ámbar`,
+          });
+
           scheduleTimeout(() => {
             setWrongTapId(null);
             setFlashTargetId(null);
             setCanvasFeedback(null);
-          }, 1150);
+          }, 1050);
+        } else {
+          const nextLives = lives - 1;
+          setLives(nextLives);
+          setCanvasFeedback({
+            type: 'wrong',
+            tappedId: hotspot.id,
+            targetId: activeTarget.id,
+            nonce: Date.now(),
+          });
+          setBannerStatus({
+            kind: 'wrong',
+            text: `Eso es ${tappedLabel} — ${targetLabel} destella en ámbar`,
+          });
+
+          if (nextLives <= 0) {
+            scheduleTimeout(() => {
+              finishIdentificarRound(score);
+            }, 950);
+          } else {
+            scheduleTimeout(() => {
+              setWrongTapId(null);
+              setFlashTargetId(null);
+              setCanvasFeedback(null);
+            }, 1150);
+          }
         }
       }
-    }
-  };
+    },
+    [
+      mode,
+      roundEnded,
+      rapidoRunning,
+      activeTarget,
+      streak,
+      score,
+      foundIds,
+      queueIndex,
+      queue,
+      level.hotspots,
+      region,
+      lives,
+      scheduleTimeout,
+      finishIdentificarRound,
+      speakIfEnabled,
+    ]
+  );
 
-  // Study mode navigation helpers
+  // Study / Flashcard deck stepping
   const studyIndex = useMemo(() => {
-    if (!selectedStudyId) return -1;
-    return level.hotspots.findIndex((h) => h.id === selectedStudyId);
-  }, [level.hotspots, selectedStudyId]);
+    const activeId = flashcardHotspotId ?? aimedId;
+    if (!activeId) return -1;
+    return level.hotspots.findIndex((h) => h.id === activeId);
+  }, [level.hotspots, flashcardHotspotId, aimedId]);
 
-  const selectedStudyHotspot = studyIndex >= 0 ? level.hotspots[studyIndex] : null;
-
-  const stepStudy = (delta: number) => {
-    const len = level.hotspots.length;
-    if (len === 0) return;
-    const nextIdx = studyIndex < 0 ? 0 : (studyIndex + delta + len) % len;
-    const nextHotspot = level.hotspots[nextIdx];
-    setSelectedStudyId(nextHotspot.id);
-    if (progress.sfxEnabled) playTapSound();
-    speakIfEnabled(nextHotspot.variants[region].spoken);
-  };
+  const stepStudy = useCallback(
+    (delta: number, keepModalOpen = false) => {
+      const len = level.hotspots.length;
+      if (len === 0) return;
+      const nextIdx = studyIndex < 0 ? 0 : (studyIndex + delta + len) % len;
+      const nextHotspot = level.hotspots[nextIdx];
+      setAimedId(nextHotspot.id);
+      if (keepModalOpen) {
+        setFlashcardHotspotId(nextHotspot.id);
+      }
+      if (progressRef.current.sfxEnabled) playTapSound();
+      speakIfEnabled(nextHotspot.variants[progressRef.current.region].spoken);
+    },
+    [level.hotspots, studyIndex, speakIfEnabled]
+  );
 
   // Derived HUD metrics
   const currentHighScore =
@@ -474,7 +541,6 @@ export default function App() {
       {/* ================================================================= */}
       <header className="w-full border-b border-slate-800 bg-[#0f172a]/95 backdrop-blur-xs shrink-0 z-20">
         <div className="mx-auto max-w-7xl px-3 sm:px-5 h-12 sm:h-14 flex items-center justify-between gap-2 sm:gap-6">
-          {/* Brand Wordmark */}
           <div className="flex items-center gap-4 min-w-0 shrink-0">
             <span className="text-base sm:text-lg font-bold tracking-tight text-slate-50 whitespace-nowrap shrink-0">
               Plano<span className="text-amber-400">Vivo</span>
@@ -506,7 +572,6 @@ export default function App() {
             </nav>
           </div>
 
-          {/* Right Controls: Regional Toggle + Audio + PWA Install */}
           <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
             {/* Regional Toggle */}
             <div
@@ -559,7 +624,6 @@ export default function App() {
       {/* ================================================================= */}
       <div className="w-full border-b border-slate-800/90 bg-[#1e293b]/70 shrink-0">
         <div className="mx-auto max-w-7xl px-3 sm:px-5 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-2">
-          {/* Left: Mode Selector + Mobile Compact Layer Selector */}
           <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
             <div
               role="tablist"
@@ -620,7 +684,7 @@ export default function App() {
                 <span aria-hidden="true">·</span>
                 <span>{level.hotspots.length} elementos</span>
                 <span className="hidden sm:inline" aria-hidden="true">·</span>
-                <span className="hidden sm:inline text-teal-300">Toca para escuchar</span>
+                <span className="hidden sm:inline text-teal-300">Pellizca para zoom</span>
               </div>
             ) : (
               <>
@@ -703,36 +767,102 @@ export default function App() {
       </div>
 
       {/* ================================================================= */}
-      {/* FULL-VIEWPORT ARCHITECTURAL SVG BLUEPRINT CANVAS (~65%+ height)   */}
+      {/* ZOOMABLE / PANNABLE ARCHITECTURAL SVG BLUEPRINT CANVAS (~65%+)    */}
       {/* ================================================================= */}
       <BlueprintCanvas
         level={level}
         mode={mode}
+        region={region}
         foundIds={foundIds}
-        selectedStudyId={selectedStudyId}
+        aimedId={aimedId}
         flashTargetId={flashTargetId}
         wrongTapId={wrongTapId}
         lastCorrectId={lastCorrectId}
         feedback={canvasFeedback}
         missedCounts={missedCountsMap}
-        disabled={roundEnded}
-        onSelectHotspot={handleSelectHotspot}
+        disabled={roundEnded || (mode === 'rapido' && !rapidoRunning)}
+        onPreviewHotspot={handlePreviewHotspot}
+        onConfirmHotspot={handleConfirmHotspot}
       />
 
       {/* ================================================================= */}
-      {/* BOTTOM CALLOUT BANNER (GAME MODES) OR FIELD SHEET (ESTUDIO MODE)  */}
+      {/* BOTTOM BAR: COMPACT PREVIEW (ESTUDIO) OR TWO-STEP CALLOUT (QUIZ)  */}
       {/* ================================================================= */}
       {mode === 'estudio' ? (
-        <StudyCard
-          hotspot={selectedStudyHotspot}
-          region={region}
-          index={studyIndex}
-          total={level.hotspots.length}
-          missedCount={selectedStudyHotspot ? missedCountsMap[selectedStudyHotspot.id] ?? 0 : 0}
-          onSpeak={(text, r) => speakIfEnabled(text, r)}
-          onPrev={() => stepStudy(-1)}
-          onNext={() => stepStudy(1)}
-        />
+        <section
+          aria-label="Barra de vista previa de estudio"
+          className="w-full border-t border-slate-700/80 bg-[#1e293b]/95 px-3 py-2.5 sm:px-6 sm:py-3 shrink-0"
+        >
+          <div className="mx-auto max-w-6xl flex items-center justify-between gap-2.5 sm:gap-4">
+            {aimedHotspot ? (
+              <>
+                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => speakSpanish(aimedHotspot.variants[region].spoken, region)}
+                    aria-label={`Pronunciar ${formatCallout(aimedHotspot, region)}`}
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-teal-400/15 border border-teal-400/40 text-teal-300 hover:bg-teal-400/25 active:scale-[0.97] transition shrink-0"
+                  >
+                    <Volume2 className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                  <div className="min-w-0">
+                    <div className="flex items-baseline gap-2 flex-wrap">
+                      <p className="font-mono-tech text-base sm:text-lg font-bold text-slate-50 truncate">
+                        {formatCallout(aimedHotspot, region)}
+                      </p>
+                      <span className="hidden sm:inline text-xs font-medium text-teal-300 truncate">
+                        {aimedHotspot.english}
+                      </span>
+                    </div>
+                    <p className="text-xs text-slate-400 truncate">
+                      Punto {aimedHotspot.code} ({studyIndex + 1}/{level.hotspots.length}) · Mantén 0.6s o abre la ficha
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => stepStudy(-1, false)}
+                    aria-label="Elemento anterior"
+                    className="hidden sm:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-700 bg-slate-900/60 text-slate-200 hover:border-slate-500 hover:text-white transition"
+                  >
+                    <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => stepStudy(1, false)}
+                    aria-label="Siguiente elemento"
+                    className="hidden sm:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-700 bg-slate-900/60 text-slate-200 hover:border-slate-500 hover:text-white transition"
+                  >
+                    <ChevronRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setFlashcardHotspotId(aimedHotspot.id)}
+                    className="min-h-[44px] px-4 inline-flex items-center gap-2 rounded-lg bg-teal-400 text-slate-950 text-xs sm:text-sm font-semibold hover:bg-teal-300 active:scale-[0.98] transition whitespace-nowrap shrink-0"
+                  >
+                    <BookOpen className="w-4 h-4" aria-hidden="true" />
+                    <span>Ver ficha</span>
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div className="w-full flex items-center justify-between gap-3">
+                <p className="text-xs sm:text-sm text-slate-300">
+                  Toca cualquier punto del plano para resaltarlo, o mantén presionado para abrir su ficha completa.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => stepStudy(1, true)}
+                  className="min-h-[44px] px-4 rounded-lg bg-teal-400 text-slate-950 text-xs sm:text-sm font-semibold hover:bg-teal-300 transition whitespace-nowrap shrink-0"
+                >
+                  Abrir ficha 01
+                </button>
+              </div>
+            )}
+          </div>
+        </section>
       ) : mode === 'rapido' && !rapidoRunning && !roundEnded ? (
         <section className="w-full border-t border-slate-700/80 bg-[#1e293b]/95 px-4 py-3.5 sm:px-6 shrink-0">
           <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -741,7 +871,7 @@ export default function App() {
                 Modo Rápido · Sprint de 60 segundos
               </p>
               <p className="mt-0.5 text-xs text-slate-300">
-                +100 pts con multiplicador de racha · Error resta 2 segundos y destella el punto correcto en ámbar.
+                Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 2s y destella el objetivo en ámbar.
               </p>
             </div>
             <button
@@ -757,14 +887,14 @@ export default function App() {
       ) : (
         <section
           aria-live="polite"
-          className="w-full border-t border-slate-700/80 bg-[#1e293b]/95 px-3 py-3 sm:px-6 sm:py-3.5 shrink-0"
+          className="w-full border-t border-slate-700/80 bg-[#1e293b]/95 px-3 py-2.5 sm:px-6 sm:py-3.5 shrink-0"
         >
-          <div className="mx-auto max-w-6xl flex items-center justify-between gap-3">
+          <div className="mx-auto max-w-6xl flex items-center justify-between gap-2.5 sm:gap-4">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-xs text-slate-400">
                 <span>Encuentra en el plano</span>
                 <span aria-hidden="true">·</span>
-                <span className="text-slate-300">{REGION_META[region].label}</span>
+                <span className="text-slate-300">{REGION_META[region].shortLabel}</span>
                 {isPrioritizedReview && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -779,39 +909,89 @@ export default function App() {
                 </p>
               )}
 
-              {/* Explicit non-hue-only status feedback line */}
-              {bannerStatus && (
-                <p
-                  className={`mt-1 flex items-center gap-1.5 text-xs font-medium truncate ${
-                    bannerStatus.kind === 'correct' ? 'text-teal-300' : 'text-amber-300'
-                  }`}
-                >
-                  {bannerStatus.kind === 'correct' ? (
-                    <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  ) : (
-                    <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              {/* Contextual Line: Aim Preview OR Post-Answer Feedback + "Ver ficha" */}
+              {aimedHotspot ? (
+                <p className="mt-0.5 text-xs font-medium text-amber-300 truncate">
+                  Apuntando a Punto {aimedHotspot.code} · Mantén presionado o pulsa Confirmar
+                </p>
+              ) : bannerStatus ? (
+                <div className="mt-0.5 flex items-center gap-2 min-w-0">
+                  <p
+                    className={`flex items-center gap-1.5 text-xs font-medium truncate ${
+                      bannerStatus.kind === 'correct' ? 'text-teal-300' : 'text-amber-300'
+                    }`}
+                  >
+                    {bannerStatus.kind === 'correct' ? (
+                      <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    ) : (
+                      <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    )}
+                    <span className="truncate">{bannerStatus.text}</span>
+                  </p>
+                  {lastAnsweredHotspot && (
+                    <button
+                      type="button"
+                      onClick={() => setFlashcardHotspotId(lastAnsweredHotspot.id)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-teal-300 underline decoration-teal-400/50 underline-offset-2 hover:text-teal-200 whitespace-nowrap shrink-0 py-1 px-1"
+                    >
+                      <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Ver ficha</span>
+                    </button>
                   )}
-                  <span className="truncate">{bannerStatus.text}</span>
+                </div>
+              ) : (
+                <p className="mt-0.5 text-xs text-slate-400 truncate">
+                  Toca una pieza para resaltar · Mantén 0.6s o pulsa Confirmar
                 </p>
               )}
             </div>
 
-            {/* Tactile Listen / Replay Pronunciation Button */}
-            {activeTarget && (
-              <button
-                type="button"
-                onClick={() => speakSpanish(activeTarget.variants[region].spoken, region)}
-                aria-label={`Escuchar pronunciación de ${formatCallout(activeTarget, region)}`}
-                className="min-h-[48px] min-w-[48px] sm:px-4 inline-flex items-center justify-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 active:scale-[0.97] transition shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
-              >
-                <Volume2 className="w-5 h-5" aria-hidden="true" />
-                <span className="hidden sm:inline text-xs font-semibold whitespace-nowrap">
-                  Escuchar
-                </span>
-              </button>
-            )}
+            {/* Right Thumb Action Group: Confirmar (when aiming) + Listen Button */}
+            <div className="flex items-center gap-2 shrink-0">
+              {aimedHotspot && (
+                <button
+                  type="button"
+                  onClick={() => handleConfirmHotspot(aimedHotspot)}
+                  className="min-h-[48px] px-4 sm:px-5 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs sm:text-sm font-bold hover:bg-amber-400 active:scale-[0.97] transition whitespace-nowrap shrink-0 shadow-md shadow-amber-500/20"
+                >
+                  <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+                  <span>Confirmar</span>
+                </button>
+              )}
+
+              {activeTarget && (
+                <button
+                  type="button"
+                  onClick={() => speakSpanish(activeTarget.variants[region].spoken, region)}
+                  aria-label={`Escuchar pronunciación de ${formatCallout(activeTarget, region)}`}
+                  className="min-h-[48px] min-w-[48px] sm:px-3.5 inline-flex items-center justify-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 active:scale-[0.97] transition shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+                >
+                  <Volume2 className="w-5 h-5" aria-hidden="true" />
+                  <span className="hidden md:inline text-xs font-semibold whitespace-nowrap">
+                    Escuchar
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         </section>
+      )}
+
+      {/* ================================================================= */}
+      {/* FULL-SCREEN SCROLLABLE DEFINITION FLASHCARD MODAL                 */}
+      {/* ================================================================= */}
+      {flashcardHotspot && (
+        <FlashcardModal
+          level={level}
+          hotspot={flashcardHotspot}
+          region={region}
+          missedCount={missedCountsMap[flashcardHotspot.id] ?? 0}
+          allowDeckNavigation={mode === 'estudio'}
+          onSpeak={(text, r) => speakSpanish(text, r ?? region)}
+          onPrev={mode === 'estudio' ? () => stepStudy(-1, true) : undefined}
+          onNext={mode === 'estudio' ? () => stepStudy(1, true) : undefined}
+          onClose={() => setFlashcardHotspotId(null)}
+        />
       )}
 
       {/* ================================================================= */}
