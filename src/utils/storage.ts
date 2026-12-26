@@ -1,4 +1,8 @@
-import type { BlueprintHotspot, GameMode, LevelId, RegionCode } from '../data/blueprints';
+import type {
+  DefinitionLang,
+  GameMode,
+  RegionCode,
+} from '../data/blueprints';
 
 const STORAGE_KEY = 'planovivo_progress_v1';
 
@@ -11,6 +15,7 @@ export interface PersistedProgress {
   highScores: Record<string, number>;
   missedTerms: Record<string, MissedTermRecord>;
   region: RegionCode;
+  definitionLang: DefinitionLang;
   voiceEnabled: boolean;
   sfxEnabled: boolean;
 }
@@ -19,6 +24,7 @@ const DEFAULT_PROGRESS: PersistedProgress = {
   highScores: {},
   missedTerms: {},
   region: 'obra',
+  definitionLang: 'es',
   voiceEnabled: true,
   sfxEnabled: true,
 };
@@ -36,6 +42,7 @@ export function loadProgress(): PersistedProgress {
         parsed.region === 'obra' || parsed.region === 'formal' || parsed.region === 'espana'
           ? parsed.region
           : 'obra',
+      definitionLang: parsed.definitionLang === 'en' ? 'en' : 'es',
       voiceEnabled: typeof parsed.voiceEnabled === 'boolean' ? parsed.voiceEnabled : true,
       sfxEnabled: typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : true,
     };
@@ -53,7 +60,7 @@ export function saveProgress(progress: PersistedProgress): void {
   }
 }
 
-export function scoreKey(levelId: LevelId, mode: Exclude<GameMode, 'estudio'>): string {
+export function scoreKey(levelId: string, mode: Exclude<GameMode, 'estudio'>): string {
   return `${levelId}:${mode}`;
 }
 
@@ -93,7 +100,7 @@ export function recordHit(progress: PersistedProgress, hotspotId: string): Persi
 
 export function updateHighScore(
   progress: PersistedProgress,
-  levelId: LevelId,
+  levelId: string,
   mode: Exclude<GameMode, 'estudio'>,
   score: number
 ): { progress: PersistedProgress; isNewHigh: boolean } {
@@ -126,10 +133,10 @@ function shuffleArray<T>(items: T[]): T[] {
  * Prioritizes previously missed terms at the front of the round deck
  * so players reinforce tricky construction vocabulary first.
  */
-export function buildPrioritizedQueue(
-  hotspots: BlueprintHotspot[],
+export function buildPrioritizedQueue<T extends { id: string }>(
+  hotspots: T[],
   missedTerms: Record<string, MissedTermRecord>
-): BlueprintHotspot[] {
+): T[] {
   const missed = hotspots
     .filter((h) => (missedTerms[h.id]?.misses ?? 0) > 0)
     .sort((a, b) => (missedTerms[b.id]?.misses ?? 0) - (missedTerms[a.id]?.misses ?? 0));
@@ -141,11 +148,11 @@ export function buildPrioritizedQueue(
  * Picks next term for Rápido timed sprint with higher weight on missed terms,
  * never repeating the immediately preceding term.
  */
-export function pickWeightedNextHotspot(
-  hotspots: BlueprintHotspot[],
+export function pickWeightedNextHotspot<T extends { id: string }>(
+  hotspots: T[],
   missedTerms: Record<string, MissedTermRecord>,
   excludeId?: string
-): BlueprintHotspot {
+): T {
   const candidates = hotspots.filter((h) => h.id !== excludeId);
   const pool = candidates.length > 0 ? candidates : hotspots;
 

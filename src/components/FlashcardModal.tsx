@@ -1,30 +1,35 @@
-import React, { useEffect, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, Volume2, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { BookText, ChevronLeft, ChevronRight, Trash2, Volume2, X } from 'lucide-react';
 import {
   formatCallout,
+  getDefinition,
   type BlueprintHotspot,
   type BlueprintLevel,
+  type DefinitionLang,
   type RegionCode,
 } from '../data/blueprints';
+import type { CustomPlanCallout, CustomPlanDeck } from '../utils/customPlansDb';
 
 interface FlashcardModalProps {
-  level: BlueprintLevel;
-  hotspot: BlueprintHotspot;
+  /** Built-in SVG sheet mode */
+  level?: BlueprintLevel;
+  hotspot?: BlueprintHotspot;
+  /** User-uploaded custom plan mode */
+  customPlan?: CustomPlanDeck;
+  customCallout?: CustomPlanCallout;
   region: RegionCode;
+  definitionLang: DefinitionLang;
   missedCount: number;
   allowDeckNavigation?: boolean;
+  onChangeDefinitionLang: (lang: DefinitionLang) => void;
   onSpeak: (text: string, targetRegion?: RegionCode) => void;
+  onDeleteCallout?: (calloutId: string) => void;
   onPrev?: () => void;
   onNext?: () => void;
   onClose: () => void;
 }
 
-/**
- * Computes a tightly cropped, context-preserving SVG viewBox centered around
- * the selected hotspot's geometry and anchor point so only that target part
- * fills the visual header cleanly.
- */
-function computeCroppedViewBox(level: BlueprintLevel, hotspot: BlueprintHotspot): string {
+function computeBuiltInCroppedViewBox(level: BlueprintLevel, hotspot: BlueprintHotspot): string {
   const { viewBoxWidth: vw, viewBoxHeight: vh } = level;
   const cx = (hotspot.xPct / 100) * vw;
   const cy = (hotspot.yPct / 100) * vh;
@@ -34,10 +39,8 @@ function computeCroppedViewBox(level: BlueprintLevel, hotspot: BlueprintHotspot)
   let minY = cy - 65;
   let maxY = cy + 65;
 
-  // Inspect highlight paths to keep the full architectural member inside the crop
   const allPaths = [...hotspot.highlightPaths, ...(hotspot.highlightFillPaths ?? [])];
   for (const d of allPaths) {
-    // Parse absolute M/L/H/V coordinates cleanly
     const tokens = d.match(/[A-Za-z]|-?\d+(?:\.\d+)?/g);
     if (!tokens) continue;
     let cmd = '';
@@ -63,6 +66,22 @@ function computeCroppedViewBox(level: BlueprintLevel, hotspot: BlueprintHotspot)
           maxY = Math.max(maxY, y);
         }
         i += 2;
+      } else if (cmd === 'C') {
+        const x1 = Number(tokens[i]);
+        const y1 = Number(tokens[i + 1]);
+        const x2 = Number(tokens[i + 2]);
+        const y2 = Number(tokens[i + 3]);
+        const x = Number(tokens[i + 4]);
+        const y = Number(tokens[i + 5]);
+        if (!Number.isNaN(x) && !Number.isNaN(y)) {
+          curX = x;
+          curY = y;
+          minX = Math.min(minX, x1, x2, x);
+          maxX = Math.max(maxX, x1, x2, x);
+          minY = Math.min(minY, y1, y2, y);
+          maxY = Math.max(maxY, y1, y2, y);
+        }
+        i += 6;
       } else if (cmd === 'H') {
         const x = Number(tokens[i]);
         if (!Number.isNaN(x)) {
@@ -80,7 +99,6 @@ function computeCroppedViewBox(level: BlueprintLevel, hotspot: BlueprintHotspot)
         }
         i += 1;
       } else {
-        // Keep current position for other commands (e.g. Z)
         minX = Math.min(minX, curX);
         maxX = Math.max(maxX, curX);
         minY = Math.min(minY, curY);
@@ -90,7 +108,6 @@ function computeCroppedViewBox(level: BlueprintLevel, hotspot: BlueprintHotspot)
     }
   }
 
-  // Add breathing margin around the member so surrounding context stays legible
   const padX = 76;
   const padY = 58;
   minX -= padX;
@@ -98,7 +115,6 @@ function computeCroppedViewBox(level: BlueprintLevel, hotspot: BlueprintHotspot)
   minY -= padY;
   maxY += padY;
 
-  // Enforce a pleasing 16:9-ish crop aspect ratio (target ~ 1.95:1)
   const targetAspect = 1.95;
   let cropW = Math.max(maxX - minX, 360);
   let cropH = Math.max(maxY - minY, 185);
@@ -109,7 +125,6 @@ function computeCroppedViewBox(level: BlueprintLevel, hotspot: BlueprintHotspot)
     cropH = cropW / targetAspect;
   }
 
-  // Cap to full drawing bounds
   cropW = Math.min(cropW, vw);
   cropH = Math.min(cropH, vh);
 
@@ -127,27 +142,87 @@ function computeCroppedViewBox(level: BlueprintLevel, hotspot: BlueprintHotspot)
   return `${x.toFixed(1)} ${y.toFixed(1)} ${cropW.toFixed(1)} ${cropH.toFixed(1)}`;
 }
 
+/**
+ * Computes a zoomed-in crop around a custom plan callout bounding box with generous
+ * surrounding padding so the leader arrow and adjacent CAD detail are clearly visible.
+ */
+function computeCustomCroppedViewBox(
+  plan: CustomPlanDeck,
+  callout: CustomPlanCallout
+): { viewBox: string; svgH: number; rect: { x: number; y: number; w: number; h: number } } {
+  const vw = 1000;
+  const svgH = Math.max(250, Math.round((plan.imageHeight / Math.max(1, plan.imageWidth)) * 1000));
+  const [ymin, xmin, ymax, xmax] = callout.box;
+
+  const rx = xmin;
+  const ry = (ymin / 1000) * svgH;
+  const rw = Math.max(20, xmax - xmin);
+  const rh = Math.max(16, ((ymax - ymin) / 1000) * svgH);
+
+  // Generous context around the callout so leader lines and arrows appear in frame
+  const padX = Math.max(150, rw * 1.15);
+  const padY = Math.max(95, rh * 1.45);
+
+  const targetAspect = 2.05;
+  let cropW = Math.max(rw + padX * 2, 340);
+  let cropH = Math.max(rh + padY * 2, 170);
+
+  if (cropW / cropH < targetAspect) {
+    cropW = cropH * targetAspect;
+  } else {
+    cropH = cropW / targetAspect;
+  }
+
+  cropW = Math.min(cropW, vw);
+  cropH = Math.min(cropH, svgH);
+
+  const cx = rx + rw / 2;
+  const cy = ry + rh / 2;
+
+  let x = cx - cropW / 2;
+  let y = cy - cropH / 2;
+
+  if (x < 0) x = 0;
+  if (y < 0) y = 0;
+  if (x + cropW > vw) x = vw - cropW;
+  if (y + cropH > svgH) y = svgH - cropH;
+
+  return {
+    viewBox: `${x.toFixed(1)} ${y.toFixed(1)} ${cropW.toFixed(1)} ${cropH.toFixed(1)}`,
+    svgH,
+    rect: { x: rx, y: ry, w: rw, h: rh },
+  };
+}
+
 export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   level,
   hotspot,
+  customPlan,
+  customCallout,
   region,
+  definitionLang,
   missedCount,
   allowDeckNavigation = true,
+  onChangeDefinitionLang,
   onSpeak,
+  onDeleteCallout,
   onPrev,
   onNext,
   onClose,
 }) => {
-  const index = level.hotspots.findIndex((h) => h.id === hotspot.id);
-  const total = level.hotspots.length;
+  const activeItem = customCallout ?? hotspot;
+  const [definitionExpanded, setDefinitionExpanded] = useState(true);
+  const definitionSectionRef = useRef<HTMLDivElement | null>(null);
 
-  const croppedViewBox = useMemo(
-    () => computeCroppedViewBox(level, hotspot),
+  const builtInViewBox = useMemo(
+    () => (level && hotspot ? computeBuiltInCroppedViewBox(level, hotspot) : ''),
     [level, hotspot]
   );
 
-  const cx = (hotspot.xPct / 100) * level.viewBoxWidth;
-  const cy = (hotspot.yPct / 100) * level.viewBoxHeight;
+  const customCrop = useMemo(
+    () => (customPlan && customCallout ? computeCustomCroppedViewBox(customPlan, customCallout) : null),
+    [customPlan, customCallout]
+  );
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -166,248 +241,399 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [allowDeckNavigation, onClose, onNext, onPrev]);
 
-  const primaryCallout = formatCallout(hotspot, region);
-  const obraText = formatCallout(hotspot, 'obra');
-  const formalText = formatCallout(hotspot, 'formal');
-  const espanaText = formatCallout(hotspot, 'espana');
+  if (!activeItem) return null;
+
+  const isCustom = Boolean(customPlan && customCallout);
+  const index = isCustom
+    ? customPlan!.callouts.findIndex((c) => c.id === customCallout!.id)
+    : level
+      ? level.hotspots.findIndex((h) => h.id === hotspot!.id)
+      : 0;
+  const total = isCustom ? customPlan!.callouts.length : level?.hotspots.length ?? 1;
+  const sheetLabel = isCustom
+    ? `${customPlan!.sheetCode} · Etiqueta ${customCallout!.code}`
+    : `${level!.sheetNumber} · Punto ${hotspot!.code}`;
+  const sheetTitle = isCustom ? customPlan!.title : level!.title;
+
+  const primaryCallout = formatCallout(activeItem, region);
+  const obraText = formatCallout(activeItem, 'obra');
+  const formalText = formatCallout(activeItem, 'formal');
+  const espanaText = formatCallout(activeItem, 'espana');
+  const activeDefinition = getDefinition(activeItem, definitionLang);
+
+  const handleToggleDefinition = () => {
+    setDefinitionExpanded((prev) => {
+      const next = !prev;
+      if (next) {
+        window.setTimeout(() => {
+          definitionSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 50);
+      }
+      return next;
+    });
+  };
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/85 backdrop-blur-xs p-0 sm:p-5"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="flashcard-term-title"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-lg max-h-[88dvh] sm:max-h-[85vh] flex flex-col rounded-t-2xl sm:rounded-xl border border-slate-700 bg-[#1e293b] shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-lg max-h-[88dvh] sm:max-h-[85vh] flex flex-col rounded-t-xl sm:rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Visual Header: Cropped / Zoomed-in Blueprint SVG Snapshot */}
-        <div className="relative w-full h-44 sm:h-52 blueprint-grid-bg border-b border-slate-700/80 shrink-0 overflow-hidden">
-          <svg
-            viewBox={croppedViewBox}
-            preserveAspectRatio="xMidYMid meet"
-            aria-label={`Detalle arquitectónico: ${primaryCallout}`}
-            className="w-full h-full select-none"
-          >
-            <defs>
-              <filter id="fc-amber-glow" x="-30%" y="-30%" width="160%" height="160%">
-                <feDropShadow dx="0" dy="0" stdDeviation="6" floodColor="#f59e0b" floodOpacity="0.8" />
-              </filter>
-            </defs>
-
-            {/* Dimmed surrounding blueprint context */}
-            <g opacity="0.26" aria-hidden="true">
-              {level.basePaths.map((p, idx) => (
-                <path
-                  key={`fc-base-${idx}`}
-                  d={p.d}
-                  fill={p.fill ?? 'none'}
-                  fillOpacity={p.fillOpacity ?? 1}
-                  stroke={p.stroke ?? '#94a3b8'}
-                  strokeWidth={p.strokeWidth ?? 2}
-                  strokeDasharray={p.strokeDasharray}
-                  strokeLinecap={p.strokeLinecap ?? 'round'}
-                  strokeLinejoin={p.strokeLinejoin ?? 'round'}
-                />
-              ))}
-              {level.detailPaths.map((p, idx) => (
-                <path
-                  key={`fc-detail-${idx}`}
-                  d={p.d}
-                  fill={p.fill ?? 'none'}
-                  fillOpacity={p.fillOpacity ?? 1}
-                  stroke={p.stroke ?? '#64748b'}
-                  strokeWidth={p.strokeWidth ?? 1.4}
-                  strokeDasharray={p.strokeDasharray}
-                  strokeLinecap={p.strokeLinecap ?? 'round'}
-                  strokeLinejoin={p.strokeLinejoin ?? 'round'}
-                />
-              ))}
-            </g>
-
-            {/* Brightly illuminated target architectural member ONLY */}
-            <g filter="url(#fc-amber-glow)" aria-hidden="true">
-              {hotspot.highlightFillPaths?.map((d, i) => (
-                <path key={`fc-hf-${i}`} d={d} fill="#2dd4bf" fillOpacity="0.28" stroke="none" />
-              ))}
-              {hotspot.highlightPaths.map((d, i) => (
-                <path
-                  key={`fc-hs-${i}`}
-                  d={d}
-                  fill="none"
-                  stroke="#f59e0b"
-                  strokeWidth="5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              ))}
-            </g>
-
-            {/* Crisp Architectural Target Marker at Anchor Point */}
-            <g aria-hidden="true">
-              <circle
-                cx={cx}
-                cy={cy}
-                r="22"
-                fill="none"
-                stroke="#2dd4bf"
-                strokeWidth="2"
-                strokeDasharray="5 3"
-                opacity="0.9"
+        {/* Visual Header: Cropped CAD SVG Snapshot OR Zoomed Custom Plan Detail */}
+        <div className="relative w-full h-44 sm:h-52 cad-paper-bg border-b border-[#e2e8f0] shrink-0 overflow-hidden">
+          {isCustom && customPlan && customCallout && customCrop ? (
+            <svg
+              viewBox={customCrop.viewBox}
+              preserveAspectRatio="xMidYMid meet"
+              aria-label={`Detalle del plano: ${primaryCallout}`}
+              className="w-full h-full select-none"
+            >
+              <image
+                href={customPlan.imageDataUrl}
+                x="0"
+                y="0"
+                width="1000"
+                height={customCrop.svgH}
+                preserveAspectRatio="none"
               />
-              <circle cx={cx} cy={cy} r="11" fill="#0f172a" stroke="#f59e0b" strokeWidth="2.5" />
-              <circle cx={cx} cy={cy} r="3.5" fill="#2dd4bf" />
-            </g>
-          </svg>
+              {/* Highlighted translucent CAD Cyan frame around the exact English note */}
+              <rect
+                x={customCrop.rect.x - 3}
+                y={customCrop.rect.y - 3}
+                width={customCrop.rect.w + 6}
+                height={customCrop.rect.h + 6}
+                rx="3"
+                fill="#0284c7"
+                fillOpacity="0.16"
+                stroke="#0284c7"
+                strokeWidth="2.8"
+              />
+            </svg>
+          ) : level && hotspot ? (
+            <svg
+              viewBox={builtInViewBox}
+              preserveAspectRatio="xMidYMid meet"
+              aria-label={`Detalle arquitectónico: ${primaryCallout}`}
+              className="w-full h-full select-none"
+            >
+              {/* Dimmed surrounding CAD geometry */}
+              <g opacity="0.25" aria-hidden="true">
+                {level.basePaths.map((p, idx) => (
+                  <path
+                    key={`fc-base-${idx}`}
+                    d={p.d}
+                    fill={p.fill ?? 'none'}
+                    fillOpacity={p.fillOpacity ?? 1}
+                    stroke={p.stroke ?? '#0f172a'}
+                    strokeWidth={p.strokeWidth ?? 2}
+                    strokeDasharray={p.strokeDasharray}
+                    strokeLinecap={p.strokeLinecap ?? 'round'}
+                    strokeLinejoin={p.strokeLinejoin ?? 'round'}
+                  />
+                ))}
+                {level.detailPaths.map((p, idx) => (
+                  <path
+                    key={`fc-detail-${idx}`}
+                    d={p.d}
+                    fill={p.fill ?? 'none'}
+                    fillOpacity={p.fillOpacity ?? 1}
+                    stroke={p.stroke ?? '#475569'}
+                    strokeWidth={p.strokeWidth ?? 1.4}
+                    strokeDasharray={p.strokeDasharray}
+                    strokeLinecap={p.strokeLinecap ?? 'round'}
+                    strokeLinejoin={p.strokeLinejoin ?? 'round'}
+                  />
+                ))}
+              </g>
+
+              {/* Highlighted target architectural member ONLY */}
+              <g aria-hidden="true">
+                {hotspot.highlightFillPaths?.map((d, i) => (
+                  <path key={`fc-hf-${i}`} d={d} fill="#0284c7" fillOpacity="0.24" stroke="none" />
+                ))}
+                {hotspot.highlightPaths.map((d, i) => (
+                  <path
+                    key={`fc-hs-${i}`}
+                    d={d}
+                    fill="none"
+                    stroke="#dc2626"
+                    strokeWidth="5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ))}
+              </g>
+
+              {/* Crisp CAD target reticle */}
+              <g aria-hidden="true">
+                <circle
+                  cx={(hotspot.xPct / 100) * level.viewBoxWidth}
+                  cy={(hotspot.yPct / 100) * level.viewBoxHeight}
+                  r="22"
+                  fill="none"
+                  stroke="#0284c7"
+                  strokeWidth="2"
+                  strokeDasharray="5 3"
+                />
+                <circle
+                  cx={(hotspot.xPct / 100) * level.viewBoxWidth}
+                  cy={(hotspot.yPct / 100) * level.viewBoxHeight}
+                  r="10"
+                  fill="#ffffff"
+                  stroke="#dc2626"
+                  strokeWidth="2.5"
+                />
+                <circle
+                  cx={(hotspot.xPct / 100) * level.viewBoxWidth}
+                  cy={(hotspot.yPct / 100) * level.viewBoxHeight}
+                  r="3.5"
+                  fill="#0284c7"
+                />
+              </g>
+            </svg>
+          ) : null}
 
           {/* Top Bar Overlays inside Visual Header */}
           <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
-            <span className="font-mono-tech text-xs text-slate-300 bg-[#0f172a]/85 px-2.5 py-1 rounded-md border border-slate-700/80">
-              {level.sheetNumber} · Punto {hotspot.code}
+            <span className="font-mono-tech text-xs font-bold text-[#0f172a] bg-white/95 px-2.5 py-1 rounded border border-[#cbd5e1] shadow-xs">
+              {sheetLabel}
             </span>
             <button
               type="button"
               onClick={onClose}
               aria-label="Cerrar ficha"
-              className="pointer-events-auto min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg border border-slate-700 bg-[#0f172a]/90 text-slate-200 hover:border-amber-400/70 hover:text-white active:scale-[0.97] transition"
+              className="pointer-events-auto min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white/95 text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] active:scale-[0.97] transition shadow-xs"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         </div>
 
-        {/* Scrollable Full, Unclipped Flashcard Body */}
+        {/* Scrollable Unclipped Flashcard Body */}
         <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5 space-y-5">
-          {/* Primary Term + English + Web Speech Audio Trigger */}
-          <div className="flex items-start justify-between gap-4">
+          {/* Primary Term + English + Action Buttons */}
+          <div className="space-y-3">
             <div className="space-y-1">
               <h2
                 id="flashcard-term-title"
-                className="font-mono-tech text-2xl sm:text-3xl font-bold text-slate-50 leading-tight"
+                className="font-mono-tech text-2xl sm:text-3xl font-bold text-[#0f172a] leading-tight"
               >
                 {primaryCallout}
               </h2>
-              <p className="text-base font-medium text-teal-300 leading-snug">
-                {hotspot.english}
+              <p className="text-base font-medium text-[#0284c7] leading-snug">
+                {activeItem.english}
               </p>
               {missedCount > 0 && (
-                <p className="text-xs font-mono-tech text-amber-400 pt-0.5">
+                <p className="text-xs font-mono-tech font-bold text-[#d97706] pt-0.5">
                   Repaso prioritario · {missedCount} {missedCount === 1 ? 'fallo previo' : 'fallos previos'}
                 </p>
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => onSpeak(hotspot.variants[region].spoken, region)}
-              aria-label={`Pronunciar ${primaryCallout}`}
-              className="min-h-[48px] min-w-[48px] px-3.5 inline-flex items-center justify-center gap-2 rounded-lg bg-teal-400/15 border border-teal-400/45 text-teal-200 hover:bg-teal-400/25 active:scale-[0.97] transition shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-teal-300"
-            >
-              <Volume2 className="w-5 h-5" aria-hidden="true" />
-              <span className="text-xs font-semibold whitespace-nowrap">Escuchar</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onSpeak(activeItem.variants[region].spoken, region)}
+                aria-label={`Pronunciar ${primaryCallout}`}
+                className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md bg-[#e0f2fe] border border-[#7dd3fc] text-[#0369a1] hover:bg-[#bae6fd] active:scale-[0.97] transition shrink-0"
+              >
+                <Volume2 className="w-4 h-4" aria-hidden="true" />
+                <span className="text-xs font-semibold whitespace-nowrap">Escuchar</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleToggleDefinition}
+                aria-expanded={definitionExpanded}
+                className={`min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md border text-xs font-semibold transition shrink-0 ${
+                  definitionExpanded
+                    ? 'border-[#f59e0b] bg-[#fef3c7] text-[#92400e]'
+                    : 'border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0284c7] hover:text-[#0f172a]'
+                }`}
+              >
+                <BookText className="w-4 h-4" aria-hidden="true" />
+                <span>Definición ({definitionLang.toUpperCase()})</span>
+              </button>
+
+              {/* Manual Delete Bad Bounding Box Button (Custom Plans in Study Mode) */}
+              {isCustom && onDeleteCallout && customCallout && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteCallout(customCallout.id)}
+                  aria-label="Eliminar esta etiqueta del plano"
+                  title="Eliminar etiqueta errónea"
+                  className="min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] hover:bg-[#fef2f2] active:scale-[0.97] transition shrink-0 ml-auto"
+                >
+                  <Trash2 className="w-4 h-4" aria-hidden="true" />
+                  <span className="text-xs font-semibold whitespace-nowrap">Eliminar</span>
+                </button>
+              )}
+            </div>
           </div>
 
-          {/* Regional Comparison Breakdown (Every Variant Full & Clickable for Pronunciation) */}
-          <div className="divide-y divide-slate-700/70 border-y border-slate-700/70">
+          {/* Dedicated Unclipped Definition Card */}
+          {definitionExpanded && (
+            <div
+              ref={definitionSectionRef}
+              className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-2.5"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                  Definición · {definitionLang === 'es' ? 'Español' : 'English (Fácil)'}
+                </span>
+                <div className="flex items-center gap-1.5">
+                  {definitionLang === 'es' && (
+                    <button
+                      type="button"
+                      onClick={() => onSpeak(activeItem.definitionEs, region)}
+                      aria-label="Escuchar definición en español"
+                      className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded border border-[#cbd5e1] bg-white text-[#0284c7] hover:border-[#0284c7] transition"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                  <div
+                    role="group"
+                    aria-label="Cambiar idioma de definición"
+                    className="flex items-center rounded bg-white p-0.5 border border-[#cbd5e1]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onChangeDefinitionLang('es')}
+                      className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                        definitionLang === 'es'
+                          ? 'bg-[#0284c7] text-white'
+                          : 'text-[#64748b] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      ES
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeDefinitionLang('en')}
+                      className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                        definitionLang === 'en'
+                          ? 'bg-[#f59e0b] text-[#0f172a]'
+                          : 'text-[#64748b] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      EN
+                    </button>
+                  </div>
+                </div>
+              </div>
+              <p className="text-sm sm:text-base text-[#1e293b] leading-relaxed">
+                {activeDefinition}
+              </p>
+            </div>
+          )}
+
+          {/* Regional Comparison Breakdown */}
+          <div className="divide-y divide-[#e2e8f0] border-y border-[#e2e8f0]">
             <button
               type="button"
-              onClick={() => onSpeak(hotspot.variants.obra.spoken, 'obra')}
-              className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-slate-800/50 transition rounded-md px-1"
+              onClick={() => onSpeak(activeItem.variants.obra.spoken, 'obra')}
+              className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
             >
               <div className="space-y-0.5">
-                <p className="text-xs font-medium text-amber-400">Obra (MX / US Southwest)</p>
-                <p className="font-mono-tech text-base font-bold text-slate-50 leading-snug">
+                <p className="text-xs font-semibold text-[#d97706]">Obra (MX / US Southwest)</p>
+                <p className="font-mono-tech text-base font-bold text-[#0f172a] leading-snug">
                   {obraText}
                 </p>
-                {hotspot.variants.obra.altSlang && (
-                  <p className="text-sm text-slate-300 leading-snug">
-                    En obra también: <span className="font-mono-tech text-amber-300">{hotspot.variants.obra.altSlang}</span>
+                {activeItem.variants.obra.altSlang && (
+                  <p className="text-sm text-[#475569] leading-snug">
+                    En obra también:{' '}
+                    <span className="font-mono-tech font-semibold text-[#b45309]">
+                      {activeItem.variants.obra.altSlang}
+                    </span>
                   </p>
                 )}
               </div>
-              <Volume2 className="w-4 h-4 text-slate-400 mt-1 shrink-0" aria-hidden="true" />
+              <Volume2 className="w-4 h-4 text-[#64748b] mt-1 shrink-0" aria-hidden="true" />
             </button>
 
             <button
               type="button"
-              onClick={() => onSpeak(hotspot.variants.formal.spoken, 'formal')}
-              className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-slate-800/50 transition rounded-md px-1"
+              onClick={() => onSpeak(activeItem.variants.formal.spoken, 'formal')}
+              className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
             >
               <div className="space-y-0.5">
-                <p className="text-xs font-medium text-slate-400">Formal (LatAm)</p>
-                <p className="font-mono-tech text-base font-bold text-slate-100 leading-snug">
+                <p className="text-xs font-medium text-[#64748b]">Formal (LatAm)</p>
+                <p className="font-mono-tech text-base font-bold text-[#0f172a] leading-snug">
                   {formalText}
                 </p>
               </div>
-              <Volume2 className="w-4 h-4 text-slate-400 mt-1 shrink-0" aria-hidden="true" />
+              <Volume2 className="w-4 h-4 text-[#64748b] mt-1 shrink-0" aria-hidden="true" />
             </button>
 
             <button
               type="button"
-              onClick={() => onSpeak(hotspot.variants.espana.spoken, 'espana')}
-              className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-slate-800/50 transition rounded-md px-1"
+              onClick={() => onSpeak(activeItem.variants.espana.spoken, 'espana')}
+              className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
             >
               <div className="space-y-0.5">
-                <p className="text-xs font-medium text-slate-400">España</p>
-                <p className="font-mono-tech text-base font-bold text-slate-100 leading-snug">
+                <p className="text-xs font-medium text-[#64748b]">España</p>
+                <p className="font-mono-tech text-base font-bold text-[#0f172a] leading-snug">
                   {espanaText}
                 </p>
-                {hotspot.variants.espana.altSlang && (
-                  <p className="text-sm text-slate-400 leading-snug">
-                    Alternativa: <span className="font-mono-tech text-slate-300">{hotspot.variants.espana.altSlang}</span>
+                {activeItem.variants.espana.altSlang && (
+                  <p className="text-sm text-[#475569] leading-snug">
+                    Alternativa:{' '}
+                    <span className="font-mono-tech text-[#334155]">
+                      {activeItem.variants.espana.altSlang}
+                    </span>
                   </p>
                 )}
               </div>
-              <Volume2 className="w-4 h-4 text-slate-400 mt-1 shrink-0" aria-hidden="true" />
+              <Volume2 className="w-4 h-4 text-[#64748b] mt-1 shrink-0" aria-hidden="true" />
             </button>
           </div>
 
-          {/* Full Usage / Architectural Field Note */}
+          {/* Technical Context Note */}
           <div className="space-y-1.5 pb-1">
-            <p className="text-xs font-medium text-slate-400">Uso en obra y definición</p>
-            <p className="text-sm sm:text-[15px] text-slate-200 leading-relaxed">
-              {hotspot.fieldNote}
-            </p>
+            <p className="text-xs font-medium text-[#64748b]">Nota técnica</p>
+            <p className="text-sm text-[#334155] leading-relaxed">{activeItem.fieldNote}</p>
           </div>
         </div>
 
-        {/* Sticky Footer: Deck Flip Controls + Prominent Close Button */}
-        <div className="border-t border-slate-700/80 bg-[#0f172a]/90 px-4 py-3 sm:px-6 flex items-center justify-between gap-2 shrink-0">
-          {allowDeckNavigation && onPrev && onNext ? (
+        {/* Sticky Footer */}
+        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-6 flex items-center justify-between gap-2 shrink-0">
+          {allowDeckNavigation && onPrev && onNext && total > 1 ? (
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={onPrev}
-                className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 text-xs font-medium hover:border-slate-500 hover:text-white active:scale-[0.98] transition whitespace-nowrap"
+                className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-semibold hover:border-[#0f172a] hover:text-[#0f172a] active:scale-[0.98] transition whitespace-nowrap"
               >
                 <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 <span>Anterior</span>
               </button>
-              <span className="font-mono-tech text-xs text-slate-400 px-1.5 whitespace-nowrap">
+              <span className="font-mono-tech text-xs font-bold text-[#475569] px-1.5 whitespace-nowrap">
                 {index >= 0 ? index + 1 : 1}/{total}
               </span>
               <button
                 type="button"
                 onClick={onNext}
-                className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 text-slate-200 text-xs font-medium hover:border-slate-500 hover:text-white active:scale-[0.98] transition whitespace-nowrap"
+                className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-semibold hover:border-[#0f172a] hover:text-[#0f172a] active:scale-[0.98] transition whitespace-nowrap"
               >
                 <span>Siguiente</span>
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           ) : (
-            <span className="font-mono-tech text-xs text-slate-400">
-              {level.title}
-            </span>
+            <span className="font-mono-tech text-xs text-[#64748b] truncate">{sheetTitle}</span>
           )}
 
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[44px] px-5 rounded-lg bg-amber-500 text-slate-950 text-sm font-semibold hover:bg-amber-400 active:scale-[0.98] transition whitespace-nowrap shrink-0"
+            className="min-h-[44px] px-5 rounded-md bg-[#0f172a] text-white text-sm font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap shrink-0"
           >
             Cerrar
           </button>

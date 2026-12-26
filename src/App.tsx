@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
+  BookText,
   Check,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
+  FolderOpen,
   Heart,
   Play,
+  Plus,
   RotateCcw,
+  Settings,
+  Trash2,
   Volume2,
   VolumeX,
   X,
@@ -17,14 +23,27 @@ import {
   getLevelById,
   REGION_META,
   type BlueprintHotspot,
+  type DefinitionLang,
   type GameMode,
   type LevelId,
   type RegionCode,
 } from './data/blueprints';
 import { BlueprintCanvas, type CanvasFeedback } from './components/BlueprintCanvas';
+import { CustomPlanCanvas } from './components/CustomPlanCanvas';
+import { DefinitionModal } from './components/DefinitionModal';
 import { FlashcardModal } from './components/FlashcardModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
+import { SettingsModal } from './components/SettingsModal';
+import { UploadPlanModal } from './components/UploadPlanModal';
+import { hasStoredApiKey } from './services/planScanner';
+import {
+  deleteCalloutFromPlan,
+  deleteCustomPlan,
+  getAllCustomPlans,
+  type CustomPlanCallout,
+  type CustomPlanDeck,
+} from './utils/customPlansDb';
 import { playCompleteSound, playCorrectSound, playTapSound, playWrongSound } from './utils/sound';
 import { speakSpanish, stopSpeaking } from './utils/speech';
 import {
@@ -42,16 +61,17 @@ import {
 const RAPIDO_DURATION_SEC = 60;
 const IDENTIFICAR_MAX_LIVES = 3;
 
-const LEVEL_SHORT_LABELS: Record<LevelId, string> = {
-  'estructura-techo': '1. Techo',
-  'aberturas-acabados': '2. Muro',
-  'cuarto-mecanico': '3. MEP',
-};
+type ActiveSource =
+  | { kind: 'builtin'; levelId: LevelId }
+  | { kind: 'custom'; planId: string };
 
-const MODE_LABELS: Record<GameMode, string> = {
-  identificar: 'Identificar',
-  rapido: 'Rápido',
-  estudio: 'Estudio',
+type ActiveVocabItem = BlueprintHotspot | CustomPlanCallout;
+
+const LEVEL_TAB_LABELS: Record<LevelId, string> = {
+  'estructura-techo': 'Techo',
+  plomeria: 'Plomería',
+  electricidad: 'Eléctrico',
+  'cuarto-mecanico': 'MEP',
 };
 
 function streakMultiplier(streak: number): number {
@@ -63,19 +83,83 @@ function streakMultiplier(streak: number): number {
 
 export default function App() {
   const [progress, setProgress] = useState<PersistedProgress>(() => loadProgress());
-  const [levelId, setLevelId] = useState<LevelId>('estructura-techo');
+  const [activeSource, setActiveSource] = useState<ActiveSource>({
+    kind: 'builtin',
+    levelId: 'estructura-techo',
+  });
   const [mode, setMode] = useState<GameMode>('identificar');
 
-  const level = useMemo(() => getLevelById(levelId), [levelId]);
+  // Custom user-uploaded plans loaded from IndexedDB
+  const [customPlans, setCustomPlans] = useState<CustomPlanDeck[]>([]);
+  const [showMyPlansMenu, setShowMyPlansMenu] = useState(false);
+  const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
+  const [hasApiKey, setHasApiKey] = useState<boolean>(() => hasStoredApiKey());
+  const myPlansDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    getAllCustomPlans().then((plans) => {
+      if (active) setCustomPlans(plans);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Close Mis Planos dropdown when clicking outside
+  useEffect(() => {
+    if (!showMyPlansMenu) return;
+    const handlePointerDown = (e: PointerEvent) => {
+      if (
+        myPlansDropdownRef.current &&
+        !myPlansDropdownRef.current.contains(e.target as Node)
+      ) {
+        setShowMyPlansMenu(false);
+      }
+    };
+    window.addEventListener('pointerdown', handlePointerDown);
+    return () => window.removeEventListener('pointerdown', handlePointerDown);
+  }, [showMyPlansMenu]);
+
+  const activeCustomPlan = useMemo(
+    () =>
+      activeSource.kind === 'custom'
+        ? customPlans.find((p) => p.id === activeSource.planId) ?? null
+        : null,
+    [activeSource, customPlans]
+  );
+
+  const builtInLevel = useMemo(
+    () =>
+      getLevelById(
+        activeSource.kind === 'builtin' ? activeSource.levelId : 'estructura-techo'
+      ),
+    [activeSource]
+  );
+
+  const isCustomActive = activeSource.kind === 'custom' && activeCustomPlan !== null;
+  const activeSheetId = isCustomActive ? activeCustomPlan.id : builtInLevel.id;
+  const activeSheetNumber = isCustomActive
+    ? activeCustomPlan.sheetCode
+    : builtInLevel.sheetNumber;
+  const activeSheetTitle = isCustomActive ? activeCustomPlan.title : builtInLevel.title;
+
+  const activeItems: ActiveVocabItem[] = useMemo(
+    () => (isCustomActive ? activeCustomPlan.callouts : builtInLevel.hotspots),
+    [isCustomActive, activeCustomPlan, builtInLevel]
+  );
+
   const region = progress.region;
+  const definitionLang = progress.definitionLang;
   const audioEnabled = progress.voiceEnabled;
 
   // Game round state
-  const [queue, setQueue] = useState<BlueprintHotspot[]>(() =>
+  const [queue, setQueue] = useState<ActiveVocabItem[]>(() =>
     buildPrioritizedQueue(getLevelById('estructura-techo').hotspots, loadProgress().missedTerms)
   );
   const [queueIndex, setQueueIndex] = useState(0);
-  const [rapidoTarget, setRapidoTarget] = useState<BlueprintHotspot>(
+  const [rapidoTarget, setRapidoTarget] = useState<ActiveVocabItem | null>(
     () => getLevelById('estructura-techo').hotspots[0]
   );
   const [rapidoRunning, setRapidoRunning] = useState(false);
@@ -93,11 +177,12 @@ export default function App() {
   const [roundEnded, setRoundEnded] = useState(false);
   const [isNewHigh, setIsNewHigh] = useState(false);
 
-  // Two-step preview / aim state (used across Quiz, Timed, and Study modes)
+  // Two-step preview / aim state
   const [aimedId, setAimedId] = useState<string | null>(null);
 
-  // Full-screen Flashcard Modal state + last answered hotspot for "Ver ficha" in Quiz mode
-  const [flashcardHotspotId, setFlashcardHotspotId] = useState<string | null>(null);
+  // Modal states: Full Flashcard Modal + Dedicated Definition Card Modal
+  const [flashcardItemId, setFlashcardItemId] = useState<string | null>(null);
+  const [definitionItemId, setDefinitionItemId] = useState<string | null>(null);
   const [lastAnsweredId, setLastAnsweredId] = useState<string | null>(null);
 
   // Transient visual feedback state
@@ -125,41 +210,42 @@ export default function App() {
     return id;
   }, []);
 
-  const speakIfEnabled = useCallback(
-    (text: string, overrideRegion?: RegionCode) => {
-      if (!progressRef.current.voiceEnabled) return;
-      speakSpanish(text, overrideRegion ?? progressRef.current.region);
-    },
-    []
-  );
+  const speakIfEnabled = useCallback((text: string, overrideRegion?: RegionCode) => {
+    if (!progressRef.current.voiceEnabled) return;
+    speakSpanish(text, overrideRegion ?? progressRef.current.region);
+  }, []);
 
-  const activeTarget: BlueprintHotspot | null =
+  const activeTarget: ActiveVocabItem | null =
     mode === 'identificar'
       ? queue[queueIndex] ?? null
       : mode === 'rapido'
         ? rapidoTarget
         : null;
 
-  const aimedHotspot = useMemo(
-    () => (aimedId ? level.hotspots.find((h) => h.id === aimedId) ?? null : null),
-    [level.hotspots, aimedId]
+  const aimedItem = useMemo(
+    () => (aimedId ? activeItems.find((h) => h.id === aimedId) ?? null : null),
+    [activeItems, aimedId]
   );
 
-  const flashcardHotspot = useMemo(
-    () => (flashcardHotspotId ? level.hotspots.find((h) => h.id === flashcardHotspotId) ?? null : null),
-    [level.hotspots, flashcardHotspotId]
+  const flashcardItem = useMemo(
+    () => (flashcardItemId ? activeItems.find((h) => h.id === flashcardItemId) ?? null : null),
+    [activeItems, flashcardItemId]
   );
 
-  const lastAnsweredHotspot = useMemo(
-    () => (lastAnsweredId ? level.hotspots.find((h) => h.id === lastAnsweredId) ?? null : null),
-    [level.hotspots, lastAnsweredId]
+  const definitionItem = useMemo(
+    () => (definitionItemId ? activeItems.find((h) => h.id === definitionItemId) ?? null : null),
+    [activeItems, definitionItemId]
   );
 
-  const resetRound = useCallback(
-    (nextLevelId: LevelId, nextMode: GameMode, autoSpeak = false) => {
+  const lastAnsweredItem = useMemo(
+    () => (lastAnsweredId ? activeItems.find((h) => h.id === lastAnsweredId) ?? null : null),
+    [activeItems, lastAnsweredId]
+  );
+
+  const resetRoundWithItems = useCallback(
+    (items: ActiveVocabItem[], nextMode: GameMode, autoSpeak = false) => {
       clearFeedbackTimers();
       stopSpeaking();
-      const targetLevel = getLevelById(nextLevelId);
       const currentMissed = progressRef.current.missedTerms;
 
       setScore(0);
@@ -177,13 +263,22 @@ export default function App() {
       setLastCorrectId(null);
       setCanvasFeedback(null);
       setBannerStatus(null);
-      setFlashcardHotspotId(null);
+      setFlashcardItemId(null);
+      setDefinitionItemId(null);
       setLastAnsweredId(null);
       setTimeLeft(RAPIDO_DURATION_SEC);
       setRapidoRunning(false);
 
+      if (items.length === 0) {
+        setQueue([]);
+        setQueueIndex(0);
+        setRapidoTarget(null);
+        setAimedId(null);
+        return;
+      }
+
       if (nextMode === 'identificar') {
-        const nextQueue = buildPrioritizedQueue(targetLevel.hotspots, currentMissed);
+        const nextQueue = buildPrioritizedQueue(items, currentMissed);
         setQueue(nextQueue);
         setQueueIndex(0);
         setAimedId(null);
@@ -191,11 +286,11 @@ export default function App() {
           speakIfEnabled(nextQueue[0].variants[progressRef.current.region].spoken);
         }
       } else if (nextMode === 'rapido') {
-        const first = pickWeightedNextHotspot(targetLevel.hotspots, currentMissed);
+        const first = pickWeightedNextHotspot(items, currentMissed);
         setRapidoTarget(first);
         setAimedId(null);
       } else {
-        setAimedId(targetLevel.hotspots[0]?.id ?? null);
+        setAimedId(items[0]?.id ?? null);
       }
     },
     [clearFeedbackTimers, speakIfEnabled]
@@ -208,9 +303,20 @@ export default function App() {
     };
   }, [clearFeedbackTimers]);
 
-  // Rápido 60-second countdown timer (pauses cleanly while inspecting a flashcard)
+  // Rápido 60-second countdown timer (built-in levels only; pauses cleanly on modals)
   useEffect(() => {
-    if (mode !== 'rapido' || !rapidoRunning || roundEnded || flashcardHotspotId !== null) return;
+    if (
+      isCustomActive ||
+      mode !== 'rapido' ||
+      !rapidoRunning ||
+      roundEnded ||
+      flashcardItemId !== null ||
+      definitionItemId !== null ||
+      showUploadModal ||
+      showSettingsModal
+    ) {
+      return;
+    }
     const interval = window.setInterval(() => {
       setTimeLeft((prev) => {
         if (prev <= 1) {
@@ -221,31 +327,91 @@ export default function App() {
       });
     }, 1000);
     return () => window.clearInterval(interval);
-  }, [mode, rapidoRunning, roundEnded, flashcardHotspotId]);
+  }, [
+    isCustomActive,
+    mode,
+    rapidoRunning,
+    roundEnded,
+    flashcardItemId,
+    definitionItemId,
+    showUploadModal,
+    showSettingsModal,
+  ]);
 
   // Finish Rápido sprint when timer reaches 0
   useEffect(() => {
-    if (mode === 'rapido' && rapidoRunning && timeLeft <= 0 && !roundEnded) {
+    if (!isCustomActive && mode === 'rapido' && rapidoRunning && timeLeft <= 0 && !roundEnded) {
       setRapidoRunning(false);
       setAimedId(null);
+      setDefinitionItemId(null);
       setRoundEnded(true);
-      const result = updateHighScore(progressRef.current, levelId, 'rapido', score);
+      const result = updateHighScore(progressRef.current, activeSheetId, 'rapido', score);
       setProgress(result.progress);
       setIsNewHigh(result.isNewHigh);
       if (progressRef.current.sfxEnabled) playCompleteSound();
     }
-  }, [mode, rapidoRunning, timeLeft, roundEnded, levelId, score]);
+  }, [isCustomActive, mode, rapidoRunning, timeLeft, roundEnded, activeSheetId, score]);
 
-  const handleSelectLevel = (nextId: LevelId) => {
-    if (nextId === levelId) return;
-    setLevelId(nextId);
-    resetRound(nextId, mode, mode === 'identificar');
+  const handleSelectBuiltInLevel = (nextId: LevelId) => {
+    setShowMyPlansMenu(false);
+    if (activeSource.kind === 'builtin' && activeSource.levelId === nextId) return;
+    setActiveSource({ kind: 'builtin', levelId: nextId });
+    const lvl = getLevelById(nextId);
+    resetRoundWithItems(lvl.hotspots, mode, mode === 'identificar');
+  };
+
+  const handleSelectCustomPlan = (plan: CustomPlanDeck, forcedMode?: 'identificar' | 'estudio') => {
+    setShowMyPlansMenu(false);
+    const nextMode: GameMode =
+      forcedMode ?? (mode === 'rapido' ? 'identificar' : mode);
+    setActiveSource({ kind: 'custom', planId: plan.id });
+    setMode(nextMode);
+    resetRoundWithItems(plan.callouts, nextMode, nextMode === 'identificar');
+  };
+
+  const handlePlanCreated = (plan: CustomPlanDeck) => {
+    setCustomPlans((prev) => [plan, ...prev.filter((p) => p.id !== plan.id)]);
+    setShowUploadModal(false);
+    handleSelectCustomPlan(plan, 'identificar');
+  };
+
+  const handleDeleteCustomPlan = async (planId: string) => {
+    await deleteCustomPlan(planId);
+    setCustomPlans((prev) => prev.filter((p) => p.id !== planId));
+    if (activeSource.kind === 'custom' && activeSource.planId === planId) {
+      const fallback = getLevelById('estructura-techo');
+      setActiveSource({ kind: 'builtin', levelId: fallback.id });
+      resetRoundWithItems(fallback.hotspots, mode, mode === 'identificar');
+    }
+  };
+
+  const handleDeleteCustomCallout = async (calloutId: string) => {
+    if (!activeCustomPlan) return;
+    const updated = await deleteCalloutFromPlan(activeCustomPlan.id, calloutId);
+    if (!updated) return;
+
+    setCustomPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setFlashcardItemId(null);
+    setDefinitionItemId(null);
+
+    if (updated.callouts.length === 0) {
+      setAimedId(null);
+      setQueue([]);
+      return;
+    }
+
+    if (mode === 'estudio') {
+      setAimedId(updated.callouts[0].id);
+    } else {
+      resetRoundWithItems(updated.callouts, 'identificar', false);
+    }
   };
 
   const handleSelectMode = (nextMode: GameMode) => {
     if (nextMode === mode) return;
+    if (isCustomActive && nextMode === 'rapido') return;
     setMode(nextMode);
-    resetRound(levelId, nextMode, nextMode === 'identificar');
+    resetRoundWithItems(activeItems, nextMode, nextMode === 'identificar');
   };
 
   const handleSelectRegion = (nextRegion: RegionCode) => {
@@ -253,13 +419,28 @@ export default function App() {
     setProgress(updated);
     saveProgress(updated);
 
-    if (flashcardHotspot) {
-      if (updated.voiceEnabled) speakSpanish(flashcardHotspot.variants[nextRegion].spoken, nextRegion);
-    } else if (mode === 'estudio' && aimedHotspot) {
-      if (updated.voiceEnabled) speakSpanish(aimedHotspot.variants[nextRegion].spoken, nextRegion);
+    if (flashcardItem) {
+      if (updated.voiceEnabled) speakSpanish(flashcardItem.variants[nextRegion].spoken, nextRegion);
+    } else if (definitionItem) {
+      if (updated.voiceEnabled) speakSpanish(definitionItem.variants[nextRegion].spoken, nextRegion);
+    } else if (mode === 'estudio' && aimedItem) {
+      if (updated.voiceEnabled) speakSpanish(aimedItem.variants[nextRegion].spoken, nextRegion);
     } else if (activeTarget && !roundEnded && (mode === 'identificar' || rapidoRunning)) {
       if (updated.voiceEnabled) speakSpanish(activeTarget.variants[nextRegion].spoken, nextRegion);
     }
+  };
+
+  const handleChangeDefinitionLang = useCallback((nextLang: DefinitionLang) => {
+    setProgress((prev) => {
+      if (prev.definitionLang === nextLang) return prev;
+      const updated: PersistedProgress = { ...prev, definitionLang: nextLang };
+      saveProgress(updated);
+      return updated;
+    });
+  }, []);
+
+  const handleToggleDefinitionLang = () => {
+    handleChangeDefinitionLang(definitionLang === 'es' ? 'en' : 'es');
   };
 
   const handleToggleAudio = () => {
@@ -275,8 +456,9 @@ export default function App() {
   };
 
   const handleStartRapido = () => {
-    resetRound(levelId, 'rapido', false);
-    const first = pickWeightedNextHotspot(level.hotspots, progressRef.current.missedTerms);
+    if (isCustomActive) return;
+    resetRoundWithItems(builtInLevel.hotspots, 'rapido', false);
+    const first = pickWeightedNextHotspot(builtInLevel.hotspots, progressRef.current.missedTerms);
     setRapidoTarget(first);
     setRapidoRunning(true);
     speakIfEnabled(first.variants[region].spoken);
@@ -285,57 +467,54 @@ export default function App() {
   const finishIdentificarRound = useCallback(
     (finalScore: number) => {
       setAimedId(null);
+      setDefinitionItemId(null);
       setRoundEnded(true);
-      const result = updateHighScore(progressRef.current, levelId, 'identificar', finalScore);
+      const result = updateHighScore(progressRef.current, activeSheetId, 'identificar', finalScore);
       setProgress(result.progress);
       setIsNewHigh(result.isNewHigh);
       if (progressRef.current.sfxEnabled) playCompleteSound();
     },
-    [levelId]
+    [activeSheetId]
   );
 
-  // STEP 1 (Preview / Aim): Highlight part cleanly without submitting
-  const handlePreviewHotspot = useCallback(
-    (hotspot: BlueprintHotspot) => {
+  // STEP 1 (Preview / Aim): Highlight cleanly without submitting
+  const handlePreviewItem = useCallback(
+    (item: ActiveVocabItem) => {
       if (mode === 'estudio') {
-        setAimedId(hotspot.id);
+        setAimedId(item.id);
         if (progressRef.current.sfxEnabled) playTapSound();
-        speakIfEnabled(hotspot.variants[progressRef.current.region].spoken);
+        speakIfEnabled(item.variants[progressRef.current.region].spoken);
         return;
       }
 
       if (roundEnded) return;
       if (mode === 'rapido' && !rapidoRunning) return;
 
-      setAimedId(hotspot.id);
+      setAimedId(item.id);
       if (progressRef.current.sfxEnabled) playTapSound();
     },
     [mode, roundEnded, rapidoRunning, speakIfEnabled]
   );
 
   // STEP 2 (Confirm / Lock In): Triggered by 600ms hold OR tapping "Confirmar" / "Ver ficha"
-  const handleConfirmHotspot = useCallback(
-    (hotspot: BlueprintHotspot) => {
-      // In Estudio mode, confirming opens the full-screen scrollable Flashcard Modal
+  const handleConfirmItem = useCallback(
+    (item: ActiveVocabItem) => {
       if (mode === 'estudio') {
-        setAimedId(hotspot.id);
-        setFlashcardHotspotId(hotspot.id);
+        setAimedId(item.id);
+        setFlashcardItemId(item.id);
         if (progressRef.current.sfxEnabled) playTapSound();
-        speakIfEnabled(hotspot.variants[progressRef.current.region].spoken);
+        speakIfEnabled(item.variants[progressRef.current.region].spoken);
         return;
       }
 
       if (roundEnded) return;
-      if (mode === 'rapido' && !rapidoRunning) {
-        return;
-      }
+      if (mode === 'rapido' && !rapidoRunning) return;
       if (!activeTarget) return;
 
-      // Clear preview highlight before evaluating
       setAimedId(null);
       setLastAnsweredId(activeTarget.id);
       setTotalAttempts((n) => n + 1);
-      const isMatch = hotspot.id === activeTarget.id;
+      const isMatch = item.id === activeTarget.id;
 
       if (isMatch) {
         const nextStreak = streak + 1;
@@ -351,10 +530,10 @@ export default function App() {
 
         setWrongTapId(null);
         setFlashTargetId(null);
-        setLastCorrectId(hotspot.id);
+        setLastCorrectId(item.id);
         setCanvasFeedback({
           type: 'correct',
-          tappedId: hotspot.id,
+          tappedId: item.id,
           targetId: activeTarget.id,
           pointsDelta: pts,
           nonce: Date.now(),
@@ -388,7 +567,7 @@ export default function App() {
           }
         } else if (mode === 'rapido') {
           const nextTerm = pickWeightedNextHotspot(
-            level.hotspots,
+            activeItems,
             progressRef.current.missedTerms,
             activeTarget.id
           );
@@ -400,7 +579,6 @@ export default function App() {
           }, 420);
         }
       } else {
-        // Wrong answer
         setStreak(0);
         setProgress((prev) => recordMiss(prev, activeTarget.id));
         setMissedIdsInRound((prev) => {
@@ -409,18 +587,18 @@ export default function App() {
           return next;
         });
 
-        setWrongTapId(hotspot.id);
+        setWrongTapId(item.id);
         setFlashTargetId(activeTarget.id);
         if (progressRef.current.sfxEnabled) playWrongSound();
 
-        const tappedLabel = formatCallout(hotspot, region);
+        const tappedLabel = formatCallout(item, region);
         const targetLabel = formatCallout(activeTarget, region);
 
         if (mode === 'rapido') {
           setTimeLeft((t) => Math.max(0, t - 2));
           setCanvasFeedback({
             type: 'wrong',
-            tappedId: hotspot.id,
+            tappedId: item.id,
             targetId: activeTarget.id,
             timeDelta: -2,
             nonce: Date.now(),
@@ -440,7 +618,7 @@ export default function App() {
           setLives(nextLives);
           setCanvasFeedback({
             type: 'wrong',
-            tappedId: hotspot.id,
+            tappedId: item.id,
             targetId: activeTarget.id,
             nonce: Date.now(),
           });
@@ -473,7 +651,7 @@ export default function App() {
       foundIds,
       queueIndex,
       queue,
-      level.hotspots,
+      activeItems,
       region,
       lives,
       scheduleTimeout,
@@ -484,32 +662,29 @@ export default function App() {
 
   // Study / Flashcard deck stepping
   const studyIndex = useMemo(() => {
-    const activeId = flashcardHotspotId ?? aimedId;
+    const activeId = flashcardItemId ?? aimedId;
     if (!activeId) return -1;
-    return level.hotspots.findIndex((h) => h.id === activeId);
-  }, [level.hotspots, flashcardHotspotId, aimedId]);
+    return activeItems.findIndex((h) => h.id === activeId);
+  }, [activeItems, flashcardItemId, aimedId]);
 
   const stepStudy = useCallback(
     (delta: number, keepModalOpen = false) => {
-      const len = level.hotspots.length;
+      const len = activeItems.length;
       if (len === 0) return;
       const nextIdx = studyIndex < 0 ? 0 : (studyIndex + delta + len) % len;
-      const nextHotspot = level.hotspots[nextIdx];
-      setAimedId(nextHotspot.id);
+      const nextItem = activeItems[nextIdx];
+      setAimedId(nextItem.id);
       if (keepModalOpen) {
-        setFlashcardHotspotId(nextHotspot.id);
+        setFlashcardItemId(nextItem.id);
       }
       if (progressRef.current.sfxEnabled) playTapSound();
-      speakIfEnabled(nextHotspot.variants[progressRef.current.region].spoken);
+      speakIfEnabled(nextItem.variants[progressRef.current.region].spoken);
     },
-    [level.hotspots, studyIndex, speakIfEnabled]
+    [activeItems, studyIndex, speakIfEnabled]
   );
 
-  // Derived HUD metrics
   const currentHighScore =
-    mode === 'estudio'
-      ? 0
-      : progress.highScores[scoreKey(levelId, mode)] ?? 0;
+    mode === 'estudio' ? 0 : progress.highScores[scoreKey(activeSheetId, mode)] ?? 0;
 
   const missedCountsMap = useMemo(() => {
     const map: Record<string, number> = {};
@@ -520,64 +695,211 @@ export default function App() {
   }, [progress.missedTerms]);
 
   const missedInRoundList = useMemo(
-    () => level.hotspots.filter((h) => missedIdsInRound.has(h.id)),
-    [level.hotspots, missedIdsInRound]
+    () => activeItems.filter((h) => missedIdsInRound.has(h.id)),
+    [activeItems, missedIdsInRound]
   );
 
-  const currentLevelIdx = BLUEPRINT_LEVELS.findIndex((l) => l.id === levelId);
-  const hasNextLevel = currentLevelIdx < BLUEPRINT_LEVELS.length - 1;
+  const currentBuiltInIdx =
+    activeSource.kind === 'builtin'
+      ? BLUEPRINT_LEVELS.findIndex((l) => l.id === activeSource.levelId)
+      : -1;
+  const hasNextLevel =
+    !isCustomActive &&
+    currentBuiltInIdx >= 0 &&
+    currentBuiltInIdx < BLUEPRINT_LEVELS.length - 1;
 
   const isPrioritizedReview =
     activeTarget !== null && (progress.missedTerms[activeTarget.id]?.misses ?? 0) > 0;
 
   const formattedTime = `${Math.floor(timeLeft / 60)}:${String(timeLeft % 60).padStart(2, '0')}`;
 
+  const availableModes: Array<{ id: GameMode; label: string }> = isCustomActive
+    ? [
+        { id: 'identificar', label: 'Señala el detalle' },
+        { id: 'estudio', label: 'Estudio' },
+      ]
+    : [
+        { id: 'identificar', label: 'Identificar' },
+        { id: 'rapido', label: 'Rápido' },
+        { id: 'estudio', label: 'Estudio' },
+      ];
+
+  const customModeSafe: 'identificar' | 'estudio' =
+    mode === 'estudio' ? 'estudio' : 'identificar';
+
   return (
-    <div className="h-[100dvh] w-full flex flex-col bg-[#0f172a] text-slate-100 overflow-hidden">
+    <div className="h-[100dvh] w-full flex flex-col bg-white text-[#0f172a] overflow-hidden">
       <OfflineIndicator />
 
       {/* ================================================================= */}
-      {/* TOP BAR: Brand Wordmark + Layer Selector + Regional Toggle + PWA  */}
+      {/* ARCHITECTURAL TITLE-BLOCK HEADER (BLACK-ON-WHITE CAD)             */}
       {/* ================================================================= */}
-      <header className="w-full border-b border-slate-800 bg-[#0f172a]/95 backdrop-blur-xs shrink-0 z-20">
-        <div className="mx-auto max-w-7xl px-3 sm:px-5 h-12 sm:h-14 flex items-center justify-between gap-2 sm:gap-6">
-          <div className="flex items-center gap-4 min-w-0 shrink-0">
-            <span className="text-base sm:text-lg font-bold tracking-tight text-slate-50 whitespace-nowrap shrink-0">
-              Plano<span className="text-amber-400">Vivo</span>
-            </span>
+      <header className="w-full border-b border-[#cbd5e1] bg-white shrink-0 z-30">
+        <div className="mx-auto max-w-7xl px-2.5 sm:px-5 h-12 sm:h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 lg:gap-4 min-w-0">
+            {/* Wordmark */}
+            <div className="flex items-baseline gap-1.5 shrink-0">
+              <span className="font-mono-tech text-base sm:text-lg font-bold tracking-tight text-[#0f172a] whitespace-nowrap">
+                Plano<span className="text-[#dc2626]">Vivo</span>
+              </span>
+            </div>
 
-            {/* Layer Selector (Desktop inline) */}
+            {/* Desktop Architectural Sheet Tabs */}
             <nav
-              aria-label="Selector de planos"
-              className="hidden md:flex items-center gap-1 rounded-lg bg-slate-900/90 p-1 border border-slate-800"
+              aria-label="Hojas de plano"
+              className="hidden lg:flex items-center gap-1 rounded-md bg-[#f8fafc] p-0.5 border border-[#cbd5e1]"
             >
               {BLUEPRINT_LEVELS.map((lvl) => {
-                const active = lvl.id === levelId;
+                const active =
+                  activeSource.kind === 'builtin' && activeSource.levelId === lvl.id;
                 return (
                   <button
                     key={lvl.id}
                     type="button"
-                    onClick={() => handleSelectLevel(lvl.id)}
-                    className={`px-3 py-1.5 rounded-md text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                    onClick={() => handleSelectBuiltInLevel(lvl.id)}
+                    className={`min-h-[32px] px-2.5 rounded text-xs font-medium transition whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-slate-800 text-amber-400'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-[#0f172a] text-white font-semibold'
+                        : 'text-[#475569] hover:text-[#0f172a] hover:bg-white'
                     }`}
                   >
-                    <span className="font-mono-tech mr-1.5 opacity-75">{lvl.sheetNumber}</span>
-                    {lvl.title}
+                    <span className="font-mono-tech mr-1 opacity-80">{lvl.sheetNumber}</span>
+                    {LEVEL_TAB_LABELS[lvl.id]}
                   </button>
                 );
               })}
+
+              {/* Mis Planos Dropdown Trigger (Desktop) */}
+              <div ref={myPlansDropdownRef} className="relative">
+                <button
+                  type="button"
+                  onClick={() => setShowMyPlansMenu((prev) => !prev)}
+                  aria-expanded={showMyPlansMenu}
+                  className={`min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                    isCustomActive
+                      ? 'bg-[#0284c7] text-white font-semibold'
+                      : 'text-[#334155] hover:text-[#0f172a] hover:bg-white'
+                  }`}
+                >
+                  <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Mis Planos</span>
+                  {customPlans.length > 0 && (
+                    <span className="font-mono-tech text-[11px] opacity-85">
+                      ({customPlans.length})
+                    </span>
+                  )}
+                  <ChevronDown className="w-3 h-3 opacity-75" aria-hidden="true" />
+                </button>
+
+                {showMyPlansMenu && (
+                  <div className="absolute left-0 top-full mt-1.5 w-80 rounded-md border border-[#cbd5e1] bg-white shadow-xl z-40 overflow-hidden">
+                    <div className="px-3 py-2 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between">
+                      <span className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#334155]">
+                        Planos guardados offline
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setShowMyPlansMenu(false);
+                          setShowUploadModal(true);
+                        }}
+                        className="font-mono-tech text-[11px] font-bold text-[#0284c7] hover:underline"
+                      >
+                        + Subir nuevo
+                      </button>
+                    </div>
+                    {customPlans.length === 0 ? (
+                      <div className="p-4 text-xs text-[#64748b] space-y-2">
+                        <p>Aún no has subido planos propios.</p>
+                        <p>
+                          Usa <strong className="text-[#0f172a]">+ Subir Plano</strong> para
+                          convertir cualquier PDF o detalle en un nivel interactivo offline.
+                        </p>
+                      </div>
+                    ) : (
+                      <ul className="max-h-72 overflow-y-auto divide-y divide-[#e2e8f0]">
+                        {customPlans.map((plan) => {
+                          const selected =
+                            activeSource.kind === 'custom' && activeSource.planId === plan.id;
+                          return (
+                            <li
+                              key={plan.id}
+                              className={`flex items-center justify-between gap-2 px-3 py-2 ${
+                                selected ? 'bg-[#f0f9ff]' : 'hover:bg-[#f8fafc]'
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => handleSelectCustomPlan(plan)}
+                                className="flex-1 min-w-0 text-left py-0.5"
+                              >
+                                <p className="font-mono-tech text-xs font-bold text-[#0f172a] truncate">
+                                  {plan.sheetCode} · {plan.title}
+                                </p>
+                                <p className="text-[11px] text-[#64748b] truncate">
+                                  {plan.trade} · {plan.callouts.length}{' '}
+                                  {plan.callouts.length === 1 ? 'etiqueta' : 'etiquetas'}
+                                </p>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteCustomPlan(plan.id)}
+                                aria-label={`Eliminar plano ${plan.title}`}
+                                title="Eliminar plano"
+                                className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded text-[#64748b] hover:bg-[#fef2f2] hover:text-[#dc2626] transition shrink-0"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* + Subir Plano Tab (Desktop) */}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowMyPlansMenu(false);
+                  setShowUploadModal(true);
+                }}
+                className="min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border border-[#0284c7] bg-[#e0f2fe] text-[#0369a1] text-xs font-semibold hover:bg-[#bae6fd] transition whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+                <span>Subir Plano</span>
+              </button>
             </nav>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
-            {/* Regional Toggle */}
+          {/* Right Controls: Def ES/EN + Regional Toggle + Audio + Settings + PWA */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {/* Easy Mode Definition Language Toggle */}
+            <button
+              type="button"
+              onClick={handleToggleDefinitionLang}
+              aria-pressed={definitionLang === 'en'}
+              title={
+                definitionLang === 'es'
+                  ? 'Definiciones en Español — Toca para activar Modo Fácil (EN)'
+                  : 'Modo Fácil activo: Definiciones en Inglés — Toca para volver a ES'
+              }
+              className={`min-h-[34px] px-2 rounded-md border font-mono-tech text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
+                definitionLang === 'en'
+                  ? 'border-[#f59e0b] bg-[#fef3c7] text-[#92400e]'
+                  : 'border-[#cbd5e1] bg-[#f8fafc] text-[#0369a1] hover:border-[#0284c7]'
+              }`}
+            >
+              Def: {definitionLang.toUpperCase()}
+            </button>
+
+            {/* Regional Dialect Toggle */}
             <div
               role="group"
               aria-label="Variante regional de español"
-              className="flex items-center rounded-lg bg-slate-900 p-0.5 border border-slate-800"
+              className="flex items-center rounded-md bg-[#f8fafc] p-0.5 border border-[#cbd5e1]"
             >
               {(['obra', 'formal', 'espana'] as RegionCode[]).map((code) => {
                 const active = region === code;
@@ -587,10 +909,10 @@ export default function App() {
                     type="button"
                     onClick={() => handleSelectRegion(code)}
                     title={REGION_META[code].description}
-                    className={`min-h-[32px] px-2 sm:px-2.5 rounded-md text-[11px] sm:text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                    className={`min-h-[30px] px-1.5 sm:px-2 rounded text-[11px] font-medium transition whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-amber-500 text-slate-950 font-semibold'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-[#0f172a] text-white font-semibold'
+                        : 'text-[#475569] hover:text-[#0f172a]'
                     }`}
                   >
                     {REGION_META[code].shortLabel}
@@ -605,13 +927,28 @@ export default function App() {
               onClick={handleToggleAudio}
               aria-label={audioEnabled ? 'Silenciar voz y sonidos' : 'Activar voz y sonidos'}
               title={audioEnabled ? 'Voz y sonidos activos' : 'Silenciado'}
-              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg border border-slate-800 bg-slate-900 text-slate-300 hover:border-slate-700 hover:text-white transition shrink-0"
+              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] transition shrink-0"
             >
               {audioEnabled ? (
-                <Volume2 className="w-4 h-4 text-teal-300" aria-hidden="true" />
+                <Volume2 className="w-4 h-4 text-[#0284c7]" aria-hidden="true" />
               ) : (
-                <VolumeX className="w-4 h-4 text-slate-500" aria-hidden="true" />
+                <VolumeX className="w-4 h-4 text-[#94a3b8]" aria-hidden="true" />
               )}
+            </button>
+
+            {/* BYOK API Settings Gear Button */}
+            <button
+              type="button"
+              onClick={() => setShowSettingsModal(true)}
+              aria-label="Ajustes de clave API de Gemini"
+              title="Ajustes (Clave API de Gemini)"
+              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border transition shrink-0 ${
+                hasApiKey
+                  ? 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a]'
+                  : 'border-[#cbd5e1] bg-[#f8fafc] text-[#475569] hover:border-[#0284c7] hover:text-[#0284c7]'
+              }`}
+            >
+              <Settings className="w-4 h-4" aria-hidden="true" />
             </button>
 
             <PWAInstallButton />
@@ -620,202 +957,335 @@ export default function App() {
       </header>
 
       {/* ================================================================= */}
-      {/* COMPACT HUD: Mode Switcher + Mobile Layers + Unboxed Metrics      */}
+      {/* TITLE-BLOCK SUB-BAR: Mobile Sheet Tabs + Mode Switcher + Metrics  */}
       {/* ================================================================= */}
-      <div className="w-full border-b border-slate-800/90 bg-[#1e293b]/70 shrink-0">
-        <div className="mx-auto max-w-7xl px-3 sm:px-5 py-1.5 sm:py-2 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-between sm:justify-start">
+      <div className="w-full border-b border-[#e2e8f0] bg-[#f8fafc] shrink-0 z-20">
+        <div className="mx-auto max-w-7xl px-2.5 sm:px-5 py-1.5 sm:py-2 space-y-1.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
+          {/* Mobile / Tablet Sheet Tabs Row */}
+          <div
+            aria-label="Selector de planos móvil"
+            className="flex lg:hidden items-center gap-1 overflow-x-auto pb-0.5"
+          >
+            {BLUEPRINT_LEVELS.map((lvl) => {
+              const active =
+                activeSource.kind === 'builtin' && activeSource.levelId === lvl.id;
+              return (
+                <button
+                  key={lvl.id}
+                  type="button"
+                  onClick={() => handleSelectBuiltInLevel(lvl.id)}
+                  className={`min-h-[32px] px-2.5 rounded border text-[11px] font-medium transition whitespace-nowrap shrink-0 ${
+                    active
+                      ? 'border-[#0f172a] bg-[#0f172a] text-white font-semibold'
+                      : 'border-[#cbd5e1] bg-white text-[#475569] hover:text-[#0f172a]'
+                  }`}
+                >
+                  <span className="font-mono-tech mr-1">{lvl.sheetNumber}</span>
+                  {LEVEL_TAB_LABELS[lvl.id]}
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setShowMyPlansMenu((prev) => !prev)}
+              className={`min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border text-[11px] font-medium transition whitespace-nowrap shrink-0 ${
+                isCustomActive
+                  ? 'border-[#0284c7] bg-[#0284c7] text-white font-semibold'
+                  : 'border-[#cbd5e1] bg-white text-[#334155]'
+              }`}
+            >
+              <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Mis Planos{customPlans.length > 0 ? ` (${customPlans.length})` : ''}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setShowUploadModal(true)}
+              className="min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border border-[#0284c7] bg-[#e0f2fe] text-[#0369a1] text-[11px] font-semibold whitespace-nowrap shrink-0"
+            >
+              <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+              <span>Subir Plano</span>
+            </button>
+          </div>
+
+          {/* Mobile Mis Planos Drawer (inline collapsible list when toggled on <lg) */}
+          {showMyPlansMenu && (
+            <div className="lg:hidden rounded-md border border-[#cbd5e1] bg-white shadow-sm overflow-hidden">
+              <div className="px-3 py-1.5 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between">
+                <span className="font-mono-tech text-[11px] font-bold text-[#334155]">
+                  MIS PLANOS OFFLINE ({customPlans.length})
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setShowMyPlansMenu(false)}
+                  aria-label="Cerrar lista de planos"
+                  className="p-1 text-[#64748b] hover:text-[#0f172a]"
+                >
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
+              </div>
+              {customPlans.length === 0 ? (
+                <div className="px-3 py-3 text-xs text-[#64748b]">
+                  Sube un plano PDF o imagen con{' '}
+                  <strong className="text-[#0f172a]">+ Subir Plano</strong> para jugar sin conexión.
+                </div>
+              ) : (
+                <ul className="max-h-48 overflow-y-auto divide-y divide-[#e2e8f0]">
+                  {customPlans.map((plan) => {
+                    const selected =
+                      activeSource.kind === 'custom' && activeSource.planId === plan.id;
+                    return (
+                      <li
+                        key={plan.id}
+                        className={`flex items-center justify-between gap-2 px-3 py-1.5 ${
+                          selected ? 'bg-[#f0f9ff]' : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleSelectCustomPlan(plan)}
+                          className="flex-1 min-w-0 text-left py-1"
+                        >
+                          <p className="font-mono-tech text-xs font-bold text-[#0f172a] truncate">
+                            {plan.sheetCode} · {plan.title}
+                          </p>
+                          <p className="text-[11px] text-[#64748b]">
+                            {plan.trade} · {plan.callouts.length} etiquetas
+                          </p>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCustomPlan(plan.id)}
+                          aria-label={`Eliminar ${plan.title}`}
+                          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded text-[#64748b] hover:text-[#dc2626]"
+                        >
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap items-center justify-between gap-2 lg:flex-1">
+            {/* Mode Selector */}
             <div
               role="tablist"
               aria-label="Modo de juego"
-              className="flex items-center gap-1 rounded-lg bg-[#0f172a] p-0.5 border border-slate-800"
+              className="flex items-center gap-0.5 rounded-md bg-white p-0.5 border border-[#cbd5e1]"
             >
-              {(['identificar', 'rapido', 'estudio'] as GameMode[]).map((m) => {
-                const active = mode === m;
+              {availableModes.map((m) => {
+                const active = mode === m.id;
                 return (
                   <button
-                    key={m}
+                    key={m.id}
                     role="tab"
                     type="button"
                     aria-selected={active}
-                    onClick={() => handleSelectMode(m)}
-                    className={`min-h-[32px] px-2.5 sm:px-3 rounded-md text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                    onClick={() => handleSelectMode(m.id)}
+                    className={`min-h-[30px] px-2.5 sm:px-3 rounded text-xs font-medium transition whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-slate-800 text-teal-300 font-semibold'
-                        : 'text-slate-400 hover:text-slate-200'
+                        ? 'bg-[#0284c7] text-white font-semibold'
+                        : 'text-[#475569] hover:text-[#0f172a]'
                     }`}
                   >
-                    {MODE_LABELS[m]}
+                    {m.label}
                   </button>
                 );
               })}
             </div>
 
-            {/* Mobile-only compact Layer Selector */}
-            <div
-              aria-label="Capas de plano"
-              className="flex md:hidden items-center gap-1 rounded-lg bg-[#0f172a] p-0.5 border border-slate-800"
-            >
-              {BLUEPRINT_LEVELS.map((lvl) => {
-                const active = lvl.id === levelId;
-                return (
-                  <button
-                    key={lvl.id}
-                    type="button"
-                    onClick={() => handleSelectLevel(lvl.id)}
-                    className={`min-h-[32px] px-2 rounded-md text-[11px] font-medium transition whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-slate-800 text-amber-400 font-semibold'
-                        : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {LEVEL_SHORT_LABELS[lvl.id]}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Right: Clean Unboxed Tabular HUD Metrics */}
-          <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto font-mono-tech text-xs text-slate-300">
-            {mode === 'estudio' ? (
-              <div className="flex items-center gap-2 text-slate-400">
-                <span className="text-slate-200 font-medium">{level.title}</span>
-                <span aria-hidden="true">·</span>
-                <span>{level.hotspots.length} elementos</span>
-                <span className="hidden sm:inline" aria-hidden="true">·</span>
-                <span className="hidden sm:inline text-teal-300">Pellizca para zoom</span>
-              </div>
-            ) : (
-              <>
-                <div className="flex items-center gap-2.5 sm:gap-3.5">
-                  <span>
-                    <span className="text-slate-400 mr-1">PTS</span>
-                    <strong className="text-slate-50">{score}</strong>
+            {/* Clean Unboxed CAD Tabular HUD Metrics */}
+            <div className="flex items-center justify-end gap-2 sm:gap-3 font-mono-tech text-xs text-[#334155]">
+              {mode === 'estudio' ? (
+                <div className="flex items-center gap-2 text-[#475569] min-w-0">
+                  <span className="font-bold text-[#0f172a] truncate max-w-[160px] sm:max-w-xs">
+                    {activeSheetNumber} · {activeSheetTitle}
                   </span>
-                  <span className="text-slate-600" aria-hidden="true">·</span>
-                  <span>
-                    <span className="text-slate-400 mr-1">RACHA</span>
-                    <strong className={streak >= 3 ? 'text-amber-400' : 'text-slate-100'}>
-                      {streak}
-                    </strong>
-                    {streakMultiplier(streak) > 1 && (
-                      <span className="text-amber-400 ml-1">×{streakMultiplier(streak)}</span>
-                    )}
+                  <span aria-hidden="true">·</span>
+                  <span className="whitespace-nowrap">
+                    {activeItems.length} {isCustomActive ? 'etiquetas' : 'piezas'}
                   </span>
-
-                  {mode === 'identificar' ? (
-                    <>
-                      <span className="text-slate-600" aria-hidden="true">·</span>
-                      <span className="text-teal-300">
-                        {foundIds.size}/{queue.length}
-                      </span>
-                      <span className="text-slate-600" aria-hidden="true">·</span>
-                      <span
-                        className="inline-flex items-center gap-1"
-                        aria-label={`${lives} vidas restantes`}
-                      >
-                        {Array.from({ length: IDENTIFICAR_MAX_LIVES }).map((_, idx) => (
-                          <Heart
-                            key={idx}
-                            className={`w-3.5 h-3.5 ${
-                              idx < lives
-                                ? 'fill-amber-400 text-amber-400'
-                                : 'text-slate-700'
-                            }`}
-                            aria-hidden="true"
-                          />
-                        ))}
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="text-slate-600" aria-hidden="true">·</span>
-                      <span
-                        className={`font-bold ${
-                          timeLeft <= 10 && rapidoRunning
-                            ? 'text-amber-400'
-                            : 'text-teal-300'
-                        }`}
-                      >
-                        {formattedTime}
-                      </span>
-                    </>
-                  )}
                 </div>
-
-                <div className="flex items-center gap-2">
-                  {currentHighScore > 0 && (
-                    <span className="hidden lg:inline text-slate-400">
-                      RÉCORD {currentHighScore}
+              ) : (
+                <>
+                  <div className="flex items-center gap-2 sm:gap-3">
+                    <span>
+                      <span className="text-[#64748b] mr-1">PTS</span>
+                      <strong className="text-[#0f172a]">{score}</strong>
                     </span>
-                  )}
-                  <button
-                    type="button"
-                    onClick={() => resetRound(levelId, mode, mode === 'identificar')}
-                    aria-label="Reiniciar ronda"
-                    title="Reiniciar ronda"
-                    className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded-md text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              </>
-            )}
+                    <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
+                    <span>
+                      <span className="text-[#64748b] mr-1">RACHA</span>
+                      <strong className={streak >= 3 ? 'text-[#d97706]' : 'text-[#0f172a]'}>
+                        {streak}
+                      </strong>
+                      {streakMultiplier(streak) > 1 && (
+                        <span className="text-[#d97706] ml-1">×{streakMultiplier(streak)}</span>
+                      )}
+                    </span>
+
+                    {mode === 'identificar' ? (
+                      <>
+                        <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
+                        <span className="text-[#0284c7] font-bold">
+                          {foundIds.size}/{queue.length}
+                        </span>
+                        <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
+                        <span
+                          className="inline-flex items-center gap-0.5 sm:gap-1"
+                          aria-label={`${lives} vidas restantes`}
+                        >
+                          {Array.from({ length: IDENTIFICAR_MAX_LIVES }).map((_, idx) => (
+                            <Heart
+                              key={idx}
+                              className={`w-3.5 h-3.5 ${
+                                idx < lives
+                                  ? 'fill-[#dc2626] text-[#dc2626]'
+                                  : 'text-[#cbd5e1]'
+                              }`}
+                              aria-hidden="true"
+                            />
+                          ))}
+                        </span>
+                      </>
+                    ) : (
+                      <>
+                        <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
+                        <span
+                          className={`font-bold ${
+                            timeLeft <= 10 && rapidoRunning
+                              ? 'text-[#dc2626]'
+                              : 'text-[#0284c7]'
+                          }`}
+                        >
+                          {formattedTime}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    {currentHighScore > 0 && (
+                      <span className="hidden xl:inline text-[#64748b]">
+                        RÉCORD {currentHighScore}
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        resetRoundWithItems(activeItems, mode, mode === 'identificar')
+                      }
+                      aria-label="Reiniciar ronda"
+                      title="Reiniciar ronda"
+                      className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded text-[#475569] hover:text-[#0f172a] hover:bg-[#e2e8f0] transition"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
       {/* ================================================================= */}
-      {/* ZOOMABLE / PANNABLE ARCHITECTURAL SVG BLUEPRINT CANVAS (~65%+)    */}
+      {/* INTERACTIVE CAD CANVAS (BUILT-IN SVG OR CUSTOM AUTO-MASKED PLAN)  */}
       {/* ================================================================= */}
-      <BlueprintCanvas
-        level={level}
-        mode={mode}
-        region={region}
-        foundIds={foundIds}
-        aimedId={aimedId}
-        flashTargetId={flashTargetId}
-        wrongTapId={wrongTapId}
-        lastCorrectId={lastCorrectId}
-        feedback={canvasFeedback}
-        missedCounts={missedCountsMap}
-        disabled={roundEnded || (mode === 'rapido' && !rapidoRunning)}
-        onPreviewHotspot={handlePreviewHotspot}
-        onConfirmHotspot={handleConfirmHotspot}
-      />
+      {isCustomActive && activeCustomPlan ? (
+        activeCustomPlan.callouts.length > 0 ? (
+          <CustomPlanCanvas
+            plan={activeCustomPlan}
+            mode={customModeSafe}
+            region={region}
+            foundIds={foundIds}
+            aimedId={aimedId}
+            flashTargetId={flashTargetId}
+            wrongTapId={wrongTapId}
+            lastCorrectId={lastCorrectId}
+            feedback={canvasFeedback}
+            missedCounts={missedCountsMap}
+            disabled={roundEnded}
+            onPreviewCallout={handlePreviewItem}
+            onConfirmCallout={handleConfirmItem}
+          />
+        ) : (
+          <div className="flex-1 min-h-0 cad-paper-bg flex flex-col items-center justify-center p-6 text-center gap-3">
+            <p className="font-mono-tech text-sm font-bold text-[#0f172a]">
+              Este plano ya no tiene etiquetas activas.
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowUploadModal(true)}
+                className="min-h-[42px] px-4 rounded-md bg-[#0284c7] text-white text-xs font-semibold hover:bg-[#0369a1] transition"
+              >
+                Subir otro plano
+              </button>
+              <button
+                type="button"
+                onClick={() => handleDeleteCustomPlan(activeCustomPlan.id)}
+                className="min-h-[42px] px-4 rounded-md border border-[#fecaca] bg-white text-[#dc2626] text-xs font-semibold hover:bg-[#fef2f2] transition"
+              >
+                Eliminar plano vacío
+              </button>
+            </div>
+          </div>
+        )
+      ) : (
+        <BlueprintCanvas
+          level={builtInLevel}
+          mode={mode}
+          region={region}
+          foundIds={foundIds}
+          aimedId={aimedId}
+          flashTargetId={flashTargetId}
+          wrongTapId={wrongTapId}
+          lastCorrectId={lastCorrectId}
+          feedback={canvasFeedback}
+          missedCounts={missedCountsMap}
+          disabled={roundEnded || (mode === 'rapido' && !rapidoRunning)}
+          onPreviewHotspot={handlePreviewItem}
+          onConfirmHotspot={handleConfirmItem}
+        />
+      )}
 
       {/* ================================================================= */}
-      {/* BOTTOM BAR: COMPACT PREVIEW (ESTUDIO) OR TWO-STEP CALLOUT (QUIZ)  */}
+      {/* BOTTOM BAR: CALLOUT BANNER + CONFIRM + DEFINICIÓN + AUDIO         */}
       {/* ================================================================= */}
       {mode === 'estudio' ? (
         <section
           aria-label="Barra de vista previa de estudio"
-          className="w-full border-t border-slate-700/80 bg-[#1e293b]/95 px-3 py-2.5 sm:px-6 sm:py-3 shrink-0"
+          className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-3 py-2.5 sm:px-6 sm:py-3 shrink-0"
         >
-          <div className="mx-auto max-w-6xl flex items-center justify-between gap-2.5 sm:gap-4">
-            {aimedHotspot ? (
+          <div className="mx-auto max-w-6xl flex items-center justify-between gap-2 sm:gap-4">
+            {aimedItem ? (
               <>
-                <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
                   <button
                     type="button"
-                    onClick={() => speakSpanish(aimedHotspot.variants[region].spoken, region)}
-                    aria-label={`Pronunciar ${formatCallout(aimedHotspot, region)}`}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-lg bg-teal-400/15 border border-teal-400/40 text-teal-300 hover:bg-teal-400/25 active:scale-[0.97] transition shrink-0"
+                    onClick={() => speakSpanish(aimedItem.variants[region].spoken, region)}
+                    aria-label={`Pronunciar ${formatCallout(aimedItem, region)}`}
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md bg-[#e0f2fe] border border-[#7dd3fc] text-[#0369a1] hover:bg-[#bae6fd] active:scale-[0.97] transition shrink-0"
                   >
                     <Volume2 className="w-5 h-5" aria-hidden="true" />
                   </button>
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      <p className="font-mono-tech text-base sm:text-lg font-bold text-slate-50 truncate">
-                        {formatCallout(aimedHotspot, region)}
+                      <p className="font-mono-tech text-sm sm:text-lg font-bold text-[#0f172a] truncate">
+                        {formatCallout(aimedItem, region)}
                       </p>
-                      <span className="hidden sm:inline text-xs font-medium text-teal-300 truncate">
-                        {aimedHotspot.english}
+                      <span className="hidden md:inline text-xs font-medium text-[#0284c7] truncate">
+                        {aimedItem.english}
                       </span>
                     </div>
-                    <p className="text-xs text-slate-400 truncate">
-                      Punto {aimedHotspot.code} ({studyIndex + 1}/{level.hotspots.length}) · Mantén 0.6s o abre la ficha
+                    <p className="text-[11px] sm:text-xs text-[#64748b] truncate">
+                      {isCustomActive ? 'Etiqueta' : 'Punto'} {aimedItem.code} ({studyIndex + 1}/
+                      {activeItems.length})
                     </p>
                   </div>
                 </div>
@@ -825,7 +1295,7 @@ export default function App() {
                     type="button"
                     onClick={() => stepStudy(-1, false)}
                     aria-label="Elemento anterior"
-                    className="hidden sm:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-700 bg-slate-900/60 text-slate-200 hover:border-slate-500 hover:text-white transition"
+                    className="hidden md:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] transition"
                   >
                     <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -833,14 +1303,26 @@ export default function App() {
                     type="button"
                     onClick={() => stepStudy(1, false)}
                     aria-label="Siguiente elemento"
-                    className="hidden sm:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-lg border border-slate-700 bg-slate-900/60 text-slate-200 hover:border-slate-500 hover:text-white transition"
+                    className="hidden md:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] transition"
                   >
                     <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </button>
+
+                  {/* Dedicated Definición Button */}
                   <button
                     type="button"
-                    onClick={() => setFlashcardHotspotId(aimedHotspot.id)}
-                    className="min-h-[44px] px-4 inline-flex items-center gap-2 rounded-lg bg-teal-400 text-slate-950 text-xs sm:text-sm font-semibold hover:bg-teal-300 active:scale-[0.98] transition whitespace-nowrap shrink-0"
+                    onClick={() => setDefinitionItemId(aimedItem.id)}
+                    className="min-h-[44px] px-3 sm:px-3.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0284c7] hover:text-[#0284c7] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+                  >
+                    <BookText className="w-4 h-4 text-[#0284c7]" aria-hidden="true" />
+                    <span>Definición</span>
+                  </button>
+
+                  {/* Open Full Cropped Flashcard */}
+                  <button
+                    type="button"
+                    onClick={() => setFlashcardItemId(aimedItem.id)}
+                    className="min-h-[44px] px-3 sm:px-4 inline-flex items-center gap-1.5 rounded-md bg-[#0f172a] text-white text-xs sm:text-sm font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap shrink-0"
                   >
                     <BookOpen className="w-4 h-4" aria-hidden="true" />
                     <span>Ver ficha</span>
@@ -849,35 +1331,39 @@ export default function App() {
               </>
             ) : (
               <div className="w-full flex items-center justify-between gap-3">
-                <p className="text-xs sm:text-sm text-slate-300">
-                  Toca cualquier punto del plano para resaltarlo, o mantén presionado para abrir su ficha completa.
+                <p className="text-xs sm:text-sm text-[#475569]">
+                  Toca cualquier {isCustomActive ? 'etiqueta enmascarada' : 'pieza del plano'} para
+                  resaltarla o mantén 0.6s para abrir su ficha completa.
                 </p>
-                <button
-                  type="button"
-                  onClick={() => stepStudy(1, true)}
-                  className="min-h-[44px] px-4 rounded-lg bg-teal-400 text-slate-950 text-xs sm:text-sm font-semibold hover:bg-teal-300 transition whitespace-nowrap shrink-0"
-                >
-                  Abrir ficha 01
-                </button>
+                {activeItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => stepStudy(1, true)}
+                    className="min-h-[44px] px-4 rounded-md bg-[#0f172a] text-white text-xs sm:text-sm font-semibold hover:bg-[#1e293b] transition whitespace-nowrap shrink-0"
+                  >
+                    Abrir ficha 01
+                  </button>
+                )}
               </div>
             )}
           </div>
         </section>
-      ) : mode === 'rapido' && !rapidoRunning && !roundEnded ? (
-        <section className="w-full border-t border-slate-700/80 bg-[#1e293b]/95 px-4 py-3.5 sm:px-6 shrink-0">
+      ) : mode === 'rapido' && !rapidoRunning && !roundEnded && !isCustomActive ? (
+        <section className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-4 py-3.5 sm:px-6 shrink-0">
           <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
-              <p className="font-mono-tech text-sm sm:text-base font-bold text-slate-50">
+              <p className="font-mono-tech text-sm sm:text-base font-bold text-[#0f172a]">
                 Modo Rápido · Sprint de 60 segundos
               </p>
-              <p className="mt-0.5 text-xs text-slate-300">
-                Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 2s y destella el objetivo en ámbar.
+              <p className="mt-0.5 text-xs text-[#475569]">
+                Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 2s y destella el
+                objetivo en ámbar.
               </p>
             </div>
             <button
               type="button"
               onClick={handleStartRapido}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-amber-500 px-5 py-2.5 text-sm font-semibold text-slate-950 hover:bg-amber-400 active:scale-[0.98] transition whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#dc2626] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#b91c1c] active:scale-[0.98] transition whitespace-nowrap shrink-0"
             >
               <Play className="w-4 h-4 fill-current" aria-hidden="true" />
               <span>Iniciar Sprint (60s)</span>
@@ -887,38 +1373,39 @@ export default function App() {
       ) : (
         <section
           aria-live="polite"
-          className="w-full border-t border-slate-700/80 bg-[#1e293b]/95 px-3 py-2.5 sm:px-6 sm:py-3.5 shrink-0"
+          className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-3 py-2.5 sm:px-6 sm:py-3.5 shrink-0"
         >
-          <div className="mx-auto max-w-6xl flex items-center justify-between gap-2.5 sm:gap-4">
+          <div className="mx-auto max-w-6xl flex items-center justify-between gap-2 sm:gap-4">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 text-xs text-slate-400">
-                <span>Encuentra en el plano</span>
+              <div className="flex items-center gap-2 text-xs text-[#64748b]">
+                <span>{isCustomActive ? 'Señala el detalle' : 'Encuentra en el plano'}</span>
                 <span aria-hidden="true">·</span>
-                <span className="text-slate-300">{REGION_META[region].shortLabel}</span>
+                <span className="font-medium text-[#334155]">{REGION_META[region].shortLabel}</span>
                 {isPrioritizedReview && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono-tech text-amber-400 font-bold">Repaso</span>
+                    <span className="font-mono-tech text-[#d97706] font-bold">Repaso</span>
                   </>
                 )}
               </div>
 
               {activeTarget && (
-                <p className="mt-0.5 font-mono-tech text-lg sm:text-2xl font-bold text-slate-50 tracking-tight truncate">
+                <p className="mt-0.5 font-mono-tech text-base sm:text-2xl font-bold text-[#0f172a] tracking-tight truncate">
                   {formatCallout(activeTarget, region)}
                 </p>
               )}
 
-              {/* Contextual Line: Aim Preview OR Post-Answer Feedback + "Ver ficha" */}
-              {aimedHotspot ? (
-                <p className="mt-0.5 text-xs font-medium text-amber-300 truncate">
-                  Apuntando a Punto {aimedHotspot.code} · Mantén presionado o pulsa Confirmar
+              {/* Contextual Line */}
+              {aimedItem ? (
+                <p className="mt-0.5 text-xs font-semibold text-[#dc2626] truncate">
+                  Apuntando a {isCustomActive ? 'Etiqueta' : 'Punto'} {aimedItem.code} · Mantén 0.6s
+                  o pulsa Confirmar
                 </p>
               ) : bannerStatus ? (
                 <div className="mt-0.5 flex items-center gap-2 min-w-0">
                   <p
-                    className={`flex items-center gap-1.5 text-xs font-medium truncate ${
-                      bannerStatus.kind === 'correct' ? 'text-teal-300' : 'text-amber-300'
+                    className={`flex items-center gap-1.5 text-xs font-semibold truncate ${
+                      bannerStatus.kind === 'correct' ? 'text-[#059669]' : 'text-[#dc2626]'
                     }`}
                   >
                     {bannerStatus.kind === 'correct' ? (
@@ -928,11 +1415,11 @@ export default function App() {
                     )}
                     <span className="truncate">{bannerStatus.text}</span>
                   </p>
-                  {lastAnsweredHotspot && (
+                  {lastAnsweredItem && (
                     <button
                       type="button"
-                      onClick={() => setFlashcardHotspotId(lastAnsweredHotspot.id)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-teal-300 underline decoration-teal-400/50 underline-offset-2 hover:text-teal-200 whitespace-nowrap shrink-0 py-1 px-1"
+                      onClick={() => setFlashcardItemId(lastAnsweredItem.id)}
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0284c7] underline decoration-[#0284c7]/50 underline-offset-2 hover:text-[#0369a1] whitespace-nowrap shrink-0 py-1 px-1"
                     >
                       <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Ver ficha</span>
@@ -940,19 +1427,20 @@ export default function App() {
                   )}
                 </div>
               ) : (
-                <p className="mt-0.5 text-xs text-slate-400 truncate">
-                  Toca una pieza para resaltar · Mantén 0.6s o pulsa Confirmar
+                <p className="mt-0.5 text-xs text-[#64748b] truncate">
+                  Toca una {isCustomActive ? 'etiqueta' : 'pieza'} para resaltar · Mantén 0.6s o
+                  pulsa Confirmar
                 </p>
               )}
             </div>
 
-            {/* Right Thumb Action Group: Confirmar (when aiming) + Listen Button */}
-            <div className="flex items-center gap-2 shrink-0">
-              {aimedHotspot && (
+            {/* Right Thumb Action Group */}
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {aimedItem && (
                 <button
                   type="button"
-                  onClick={() => handleConfirmHotspot(aimedHotspot)}
-                  className="min-h-[48px] px-4 sm:px-5 inline-flex items-center justify-center gap-1.5 rounded-lg bg-amber-500 text-slate-950 text-xs sm:text-sm font-bold hover:bg-amber-400 active:scale-[0.97] transition whitespace-nowrap shrink-0 shadow-md shadow-amber-500/20"
+                  onClick={() => handleConfirmItem(aimedItem)}
+                  className="min-h-[46px] px-3 sm:px-5 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#dc2626] text-white text-xs sm:text-sm font-bold hover:bg-[#b91c1c] active:scale-[0.97] transition whitespace-nowrap shrink-0 shadow-sm"
                 >
                   <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
                   <span>Confirmar</span>
@@ -962,12 +1450,24 @@ export default function App() {
               {activeTarget && (
                 <button
                   type="button"
+                  onClick={() => setDefinitionItemId(activeTarget.id)}
+                  aria-label={`Ver definición de ${formatCallout(activeTarget, region)}`}
+                  className="min-h-[46px] px-2.5 sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0284c7] hover:text-[#0284c7] active:scale-[0.97] transition whitespace-nowrap shrink-0"
+                >
+                  <BookText className="w-4 h-4 text-[#0284c7]" aria-hidden="true" />
+                  <span>Definición</span>
+                </button>
+              )}
+
+              {activeTarget && (
+                <button
+                  type="button"
                   onClick={() => speakSpanish(activeTarget.variants[region].spoken, region)}
                   aria-label={`Escuchar pronunciación de ${formatCallout(activeTarget, region)}`}
-                  className="min-h-[48px] min-w-[48px] sm:px-3.5 inline-flex items-center justify-center gap-2 rounded-lg border border-amber-500/50 bg-amber-500/15 text-amber-300 hover:bg-amber-500/25 active:scale-[0.97] transition shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-400"
+                  className="min-h-[46px] min-w-[46px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#7dd3fc] bg-[#e0f2fe] text-[#0369a1] hover:bg-[#bae6fd] active:scale-[0.97] transition shrink-0"
                 >
                   <Volume2 className="w-5 h-5" aria-hidden="true" />
-                  <span className="hidden md:inline text-xs font-semibold whitespace-nowrap">
+                  <span className="hidden lg:inline text-xs font-semibold whitespace-nowrap">
                     Escuchar
                   </span>
                 </button>
@@ -978,28 +1478,45 @@ export default function App() {
       )}
 
       {/* ================================================================= */}
-      {/* FULL-SCREEN SCROLLABLE DEFINITION FLASHCARD MODAL                 */}
+      {/* MODALS                                                            */}
       {/* ================================================================= */}
-      {flashcardHotspot && (
-        <FlashcardModal
-          level={level}
-          hotspot={flashcardHotspot}
+      {definitionItem && (
+        <DefinitionModal
+          hotspot={definitionItem}
           region={region}
-          missedCount={missedCountsMap[flashcardHotspot.id] ?? 0}
-          allowDeckNavigation={mode === 'estudio'}
+          definitionLang={definitionLang}
+          showEnglishTitle={mode === 'estudio'}
+          onChangeDefinitionLang={handleChangeDefinitionLang}
           onSpeak={(text, r) => speakSpanish(text, r ?? region)}
-          onPrev={mode === 'estudio' ? () => stepStudy(-1, true) : undefined}
-          onNext={mode === 'estudio' ? () => stepStudy(1, true) : undefined}
-          onClose={() => setFlashcardHotspotId(null)}
+          onClose={() => setDefinitionItemId(null)}
         />
       )}
 
-      {/* ================================================================= */}
-      {/* ROUND / SPRINT SUMMARY MODAL                                      */}
-      {/* ================================================================= */}
+      {flashcardItem && (
+        <FlashcardModal
+          level={isCustomActive ? undefined : builtInLevel}
+          hotspot={isCustomActive ? undefined : (flashcardItem as BlueprintHotspot)}
+          customPlan={isCustomActive && activeCustomPlan ? activeCustomPlan : undefined}
+          customCallout={isCustomActive ? (flashcardItem as CustomPlanCallout) : undefined}
+          region={region}
+          definitionLang={definitionLang}
+          missedCount={missedCountsMap[flashcardItem.id] ?? 0}
+          allowDeckNavigation={mode === 'estudio'}
+          onChangeDefinitionLang={handleChangeDefinitionLang}
+          onSpeak={(text, r) => speakSpanish(text, r ?? region)}
+          onDeleteCallout={
+            isCustomActive && mode === 'estudio' ? handleDeleteCustomCallout : undefined
+          }
+          onPrev={mode === 'estudio' ? () => stepStudy(-1, true) : undefined}
+          onNext={mode === 'estudio' ? () => stepStudy(1, true) : undefined}
+          onClose={() => setFlashcardItemId(null)}
+        />
+      )}
+
       {roundEnded && mode !== 'estudio' && (
         <RoundSummaryModal
-          level={level}
+          sheetNumber={activeSheetNumber}
+          sheetTitle={activeSheetTitle}
           mode={mode}
           region={region}
           score={score}
@@ -1013,20 +1530,36 @@ export default function App() {
           hasNextLevel={hasNextLevel}
           onSpeak={(text) => speakSpanish(text, region)}
           onRestart={() =>
-            mode === 'rapido'
+            mode === 'rapido' && !isCustomActive
               ? handleStartRapido()
-              : resetRound(levelId, mode, true)
+              : resetRoundWithItems(activeItems, mode, true)
           }
           onNextLevel={() => {
             if (!hasNextLevel) return;
-            const next = BLUEPRINT_LEVELS[currentLevelIdx + 1].id;
-            setLevelId(next);
-            resetRound(next, mode, mode === 'identificar');
+            const next = BLUEPRINT_LEVELS[currentBuiltInIdx + 1].id;
+            setActiveSource({ kind: 'builtin', levelId: next });
+            resetRoundWithItems(getLevelById(next).hotspots, mode, mode === 'identificar');
           }}
           onSwitchToStudy={() => {
             setMode('estudio');
-            resetRound(levelId, 'estudio', false);
+            resetRoundWithItems(activeItems, 'estudio', false);
           }}
+        />
+      )}
+
+      {showUploadModal && (
+        <UploadPlanModal
+          hasApiKey={hasApiKey}
+          onOpenSettings={() => setShowSettingsModal(true)}
+          onPlanCreated={handlePlanCreated}
+          onClose={() => setShowUploadModal(false)}
+        />
+      )}
+
+      {showSettingsModal && (
+        <SettingsModal
+          onKeyChanged={(ready) => setHasApiKey(ready)}
+          onClose={() => setShowSettingsModal(false)}
         />
       )}
     </div>

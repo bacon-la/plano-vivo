@@ -1,6 +1,21 @@
 export type RegionCode = 'obra' | 'formal' | 'espana';
+export type DefinitionLang = 'es' | 'en';
 export type GameMode = 'identificar' | 'rapido' | 'estudio';
-export type LevelId = 'estructura-techo' | 'aberturas-acabados' | 'cuarto-mecanico';
+export type LevelId =
+  | 'estructura-techo'
+  | 'plomeria'
+  | 'electricidad'
+  | 'cuarto-mecanico';
+
+export type TradeTag = 'Framing' | 'Plumbing' | 'Electrical' | 'MEP' | 'Finishes';
+
+export const TRADE_TAGS: TradeTag[] = [
+  'Framing',
+  'Plumbing',
+  'Electrical',
+  'MEP',
+  'Finishes',
+];
 
 export interface TermVariant {
   article: string;
@@ -11,7 +26,7 @@ export interface TermVariant {
 
 export interface BlueprintHotspot {
   id: string;
-  code: string; // Blueprint callout index e.g. A1, B3
+  code: string;
   /** Normalized viewBox percentage coordinates (0-100) */
   xPct: number;
   yPct: number;
@@ -24,6 +39,10 @@ export interface BlueprintHotspot {
   /** Vocabulary across all three regional registers + English */
   variants: Record<RegionCode, TermVariant>;
   english: string;
+  /** Short, clear 1-sentence jobsite definition in Spanish */
+  definitionEs: string;
+  /** Same short, clear 1-sentence jobsite definition in English */
+  definitionEn: string;
   fieldNote: string;
 }
 
@@ -56,13 +75,9 @@ export interface BlueprintLevel {
   scaleLabel: string;
   viewBoxWidth: number;
   viewBoxHeight: number;
-  /** Background structural geometry rendered behind interactive hotspots */
   basePaths: BlueprintSvgPath[];
-  /** Architectural hatching/detail lines rendered softly */
   detailPaths: BlueprintSvgPath[];
-  /** Architectural dimension callout lines */
   dimensions: BlueprintDimension[];
-  /** Static architectural title/note annotations inside the drawing */
   annotations: Array<{ x: number; y: number; text: string; anchor?: 'start' | 'middle' | 'end' }>;
   hotspots: BlueprintHotspot[];
 }
@@ -91,206 +106,184 @@ export const REGION_META: Record<
   },
 };
 
-export function formatCallout(hotspot: BlueprintHotspot, region: RegionCode): string {
-  const v = hotspot.variants[region];
+export function formatCallout(
+  item: { variants: Record<RegionCode, TermVariant> },
+  region: RegionCode
+): string {
+  const v = item.variants[region];
   return v.article ? `${v.article} ${v.term}` : v.term;
+}
+
+export function getDefinition(
+  item: { definitionEs: string; definitionEn: string },
+  lang: DefinitionLang
+): string {
+  return lang === 'en' ? item.definitionEn : item.definitionEs;
 }
 
 export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
   // =========================================================================
-  // LEVEL 1: ESTRUCTURA Y TECHO (FRAMING & ROOF)
+  // LEVEL 1: ESTRUCTURA Y TECHO (FRAMING & ROOF) — SHEET S-1
   // =========================================================================
   {
     id: 'estructura-techo',
-    sheetNumber: 'A-101',
+    sheetNumber: 'S-1',
     title: 'Estructura y Techo',
     subtitle: 'Framing & Roof Cutaway',
     scaleLabel: 'ESC 1:50',
     viewBoxWidth: 1000,
     viewBoxHeight: 660,
     basePaths: [
-      // Ground / Grade datum line
-      { d: 'M 48 564 H 952', stroke: '#334155', strokeWidth: 2, strokeDasharray: '10 6' },
-      // Foundation stepped footing & stem wall (cimientos)
+      { d: 'M 48 564 H 952', stroke: '#94a3b8', strokeWidth: 1.8, strokeDasharray: '10 6' },
       {
         d: 'M 155 524 H 845 V 576 H 872 V 604 H 128 V 576 H 155 Z',
-        fill: '#1e293b',
+        fill: '#e2e8f0',
         fillOpacity: 0.9,
-        stroke: '#94a3b8',
+        stroke: '#0f172a',
         strokeWidth: 2.5,
         strokeLinejoin: 'round',
       },
-      // Foundation cutaway stem detail line
-      { d: 'M 155 576 H 845', stroke: '#64748b', strokeWidth: 1.5 },
-      // Floor deck / subfloor rim band (piso)
+      { d: 'M 155 576 H 845', stroke: '#64748b', strokeWidth: 1.4 },
       {
         d: 'M 168 496 H 834 V 524 H 168 Z',
-        fill: '#1e293b',
-        fillOpacity: 0.75,
-        stroke: '#cbd5e1',
+        fill: '#f1f5f9',
+        fillOpacity: 0.95,
+        stroke: '#0f172a',
         strokeWidth: 2.2,
       },
-      // Main exterior framed walls outline
       {
         d: 'M 176 296 H 826 V 496 H 176 Z',
-        fill: '#0f172a',
-        fillOpacity: 0.55,
-        stroke: '#cbd5e1',
+        fill: '#ffffff',
+        fillOpacity: 0.95,
+        stroke: '#0f172a',
         strokeWidth: 2.4,
       },
-      // Double top plate
-      { d: 'M 176 306 H 826', stroke: '#94a3b8', strokeWidth: 1.6 },
-      // Window/Door rough opening cutout (center bay)
+      { d: 'M 176 306 H 826', stroke: '#334155', strokeWidth: 1.6 },
       {
         d: 'M 412 364 H 566 V 496 H 412 Z',
-        fill: '#0b1222',
-        fillOpacity: 0.95,
-        stroke: '#94a3b8',
+        fill: '#f8fafc',
+        fillOpacity: 1,
+        stroke: '#334155',
         strokeWidth: 2,
       },
-      // Header beam above rough opening (dintel)
       {
         d: 'M 398 340 H 580 V 364 H 398 Z',
-        fill: '#1e293b',
-        fillOpacity: 0.95,
-        stroke: '#e2e8f0',
+        fill: '#e2e8f0',
+        fillOpacity: 1,
+        stroke: '#0f172a',
         strokeWidth: 2.4,
       },
-      // Left & Right Jambs (jamba)
       {
         d: 'M 398 364 H 414 V 496 H 398 Z',
-        fill: '#1e293b',
-        stroke: '#cbd5e1',
+        fill: '#f1f5f9',
+        stroke: '#0f172a',
         strokeWidth: 1.8,
       },
       {
         d: 'M 564 364 H 580 V 496 H 564 Z',
-        fill: '#1e293b',
-        stroke: '#cbd5e1',
+        fill: '#f1f5f9',
+        stroke: '#0f172a',
         strokeWidth: 1.8,
       },
-      // Roof silhouette (Main Hip Roof on Left + Intersecting Gable Wing on Right)
-      // Main hip roof left face
       {
         d: 'M 108 296 L 336 118 L 610 118 L 560 296 Z',
-        fill: '#0f172a',
-        fillOpacity: 0.6,
-        stroke: '#e2e8f0',
+        fill: '#ffffff',
+        fillOpacity: 0.9,
+        stroke: '#0f172a',
         strokeWidth: 2.6,
         strokeLinejoin: 'round',
       },
-      // Intersecting right gable roof wing (covered with shingles)
       {
         d: 'M 610 118 L 748 164 L 892 296 L 560 296 Z',
-        fill: '#1e293b',
-        fillOpacity: 0.8,
-        stroke: '#e2e8f0',
+        fill: '#f1f5f9',
+        fillOpacity: 0.95,
+        stroke: '#0f172a',
         strokeWidth: 2.6,
         strokeLinejoin: 'round',
       },
-      // Right gable fascia & soffit return
       {
         d: 'M 748 164 L 892 296 L 870 306 L 748 190 L 634 296 L 560 296',
-        stroke: '#cbd5e1',
-        strokeWidth: 2,
+        stroke: '#334155',
+        strokeWidth: 1.8,
         fill: 'none',
       },
-      // Left eave overhang & fascia (aleros)
       {
         d: 'M 108 296 L 176 296 L 176 312 L 116 312 Z',
-        fill: '#1e293b',
-        stroke: '#e2e8f0',
+        fill: '#e2e8f0',
+        stroke: '#0f172a',
         strokeWidth: 2,
       },
-      // Right eave fascia return
       {
         d: 'M 826 296 H 892 V 310 H 826 Z',
-        fill: '#1e293b',
-        stroke: '#cbd5e1',
+        fill: '#e2e8f0',
+        stroke: '#0f172a',
         strokeWidth: 1.8,
       },
-      // Roof sheathing cutaway zone (revestimiento) between exposed rafters and valley
       {
         d: 'M 468 118 H 610 L 560 296 H 434 Z',
-        fill: '#1e3a5f',
-        fillOpacity: 0.45,
-        stroke: '#94a3b8',
+        fill: '#e0f2fe',
+        fillOpacity: 0.55,
+        stroke: '#334155',
         strokeWidth: 2,
       },
-      // Ridge board beam (caballete)
       {
         d: 'M 336 112 H 612 V 124 H 336 Z',
-        fill: '#1e293b',
-        stroke: '#f8fafc',
-        strokeWidth: 2.2,
+        fill: '#e2e8f0',
+        stroke: '#0f172a',
+        strokeWidth: 2.3,
       },
     ],
     detailPaths: [
-      // Exposed left roof rafters (vigas) inside open framing zone
-      { d: 'M 336 124 L 182 296', stroke: '#cbd5e1', strokeWidth: 2.4 },
-      { d: 'M 370 124 L 244 296', stroke: '#cbd5e1', strokeWidth: 2.4 },
-      { d: 'M 404 124 L 306 296', stroke: '#cbd5e1', strokeWidth: 2.4 },
-      { d: 'M 438 124 L 368 296', stroke: '#cbd5e1', strokeWidth: 2.4 },
-      { d: 'M 468 124 L 434 296', stroke: '#94a3b8', strokeWidth: 2 },
-      // Jack rafters meeting hip beam (limatesa)
+      { d: 'M 336 124 L 182 296', stroke: '#334155', strokeWidth: 2.4 },
+      { d: 'M 370 124 L 244 296', stroke: '#334155', strokeWidth: 2.4 },
+      { d: 'M 404 124 L 306 296', stroke: '#334155', strokeWidth: 2.4 },
+      { d: 'M 438 124 L 368 296', stroke: '#334155', strokeWidth: 2.4 },
+      { d: 'M 468 124 L 434 296', stroke: '#475569', strokeWidth: 2 },
       { d: 'M 294 152 L 145 296', stroke: '#64748b', strokeWidth: 1.5 },
       { d: 'M 252 184 L 210 296', stroke: '#64748b', strokeWidth: 1.5 },
       { d: 'M 208 218 L 176 296', stroke: '#64748b', strokeWidth: 1.5 },
-      // Hip line double thickness
-      { d: 'M 336 118 L 108 296', stroke: '#f8fafc', strokeWidth: 3 },
-      // Valley crease line (valle)
-      { d: 'M 610 118 L 560 296', stroke: '#f8fafc', strokeWidth: 3 },
+      { d: 'M 336 118 L 108 296', stroke: '#0f172a', strokeWidth: 3 },
+      { d: 'M 610 118 L 560 296', stroke: '#0f172a', strokeWidth: 3 },
       { d: 'M 616 126 L 568 296', stroke: '#64748b', strokeWidth: 1.4, strokeDasharray: '5 4' },
-      // Sheathing panel seam lines (OSB / plywood 4x8 sheet joints)
       { d: 'M 455 178 H 592', stroke: '#64748b', strokeWidth: 1.3 },
       { d: 'M 444 236 H 576', stroke: '#64748b', strokeWidth: 1.3 },
       { d: 'M 526 118 L 512 178', stroke: '#64748b', strokeWidth: 1.3 },
       { d: 'M 548 178 L 534 236', stroke: '#64748b', strokeWidth: 1.3 },
-      // Shingle courses on right roof wing (tejas)
-      { d: 'M 602 150 H 732', stroke: '#94a3b8', strokeWidth: 1.4 },
-      { d: 'M 594 176 H 760', stroke: '#94a3b8', strokeWidth: 1.4 },
-      { d: 'M 586 202 H 788', stroke: '#94a3b8', strokeWidth: 1.4 },
-      { d: 'M 578 228 H 818', stroke: '#94a3b8', strokeWidth: 1.4 },
-      { d: 'M 570 254 H 846', stroke: '#94a3b8', strokeWidth: 1.4 },
-      { d: 'M 563 276 H 870', stroke: '#94a3b8', strokeWidth: 1.4 },
-      // Vertical shingle tab notches
+      { d: 'M 602 150 H 732', stroke: '#64748b', strokeWidth: 1.3 },
+      { d: 'M 594 176 H 760', stroke: '#64748b', strokeWidth: 1.3 },
+      { d: 'M 586 202 H 788', stroke: '#64748b', strokeWidth: 1.3 },
+      { d: 'M 578 228 H 818', stroke: '#64748b', strokeWidth: 1.3 },
+      { d: 'M 570 254 H 846', stroke: '#64748b', strokeWidth: 1.3 },
+      { d: 'M 563 276 H 870', stroke: '#64748b', strokeWidth: 1.3 },
       {
         d: 'M 636 150 V 176 M 678 150 V 176 M 718 150 V 176 M 618 176 V 202 M 662 176 V 202 M 706 176 V 202 M 748 176 V 202 M 640 202 V 228 M 684 202 V 228 M 728 202 V 228 M 772 202 V 228 M 614 228 V 254 M 658 228 V 254 M 702 228 V 254 M 746 228 V 254 M 790 228 V 254 M 636 254 V 276 M 680 254 V 276 M 724 254 V 276 M 768 254 V 276 M 812 254 V 276',
-        stroke: '#64748b',
+        stroke: '#94a3b8',
         strokeWidth: 1.1,
       },
-      // Wall framing studs (paredes) - Left bay
       {
         d: 'M 206 306 V 496 M 238 306 V 496 M 270 306 V 496 M 302 306 V 496 M 334 306 V 496 M 366 306 V 496',
         stroke: '#64748b',
-        strokeWidth: 2,
+        strokeWidth: 1.8,
       },
-      // Wall diagonal let-in brace on left wall
-      { d: 'M 176 490 L 334 308', stroke: '#475569', strokeWidth: 1.4, strokeDasharray: '6 4' },
-      // Cripple studs above header
-      { d: 'M 442 306 V 340 M 488 306 V 340 M 534 306 V 340', stroke: '#64748b', strokeWidth: 1.8 },
-      // Right wall framing bay
+      { d: 'M 176 490 L 334 308', stroke: '#94a3b8', strokeWidth: 1.4, strokeDasharray: '6 4' },
+      { d: 'M 442 306 V 340 M 488 306 V 340 M 534 306 V 340', stroke: '#64748b', strokeWidth: 1.7 },
       {
         d: 'M 612 306 V 496 M 646 306 V 496 M 680 306 V 496 M 714 306 V 496 M 748 306 V 496 M 782 306 V 496',
         stroke: '#64748b',
-        strokeWidth: 1.8,
+        strokeWidth: 1.7,
       },
-      // Floor joist cutaway marks inside floor deck (piso)
       {
         d: 'M 206 496 V 524 M 256 496 V 524 M 306 496 V 524 M 356 496 V 524 M 406 496 V 524 M 456 496 V 524 M 506 496 V 524 M 556 496 V 524 M 606 496 V 524 M 656 496 V 524 M 706 496 V 524 M 756 496 V 524 M 806 496 V 524',
         stroke: '#64748b',
-        strokeWidth: 1.4,
+        strokeWidth: 1.3,
       },
-      // Floor joist X-bridging hint on right floor bay
-      { d: 'M 656 496 L 706 524 M 706 496 L 656 524 M 756 496 L 806 524 M 806 496 L 756 524', stroke: '#475569', strokeWidth: 1.1 },
-      // Concrete diagonal hatch & aggregate ticks in foundation (cimientos)
+      { d: 'M 656 496 L 706 524 M 706 496 L 656 524 M 756 496 L 806 524 M 806 496 L 756 524', stroke: '#94a3b8', strokeWidth: 1.1 },
       {
         d: 'M 176 576 L 204 524 M 236 576 L 264 524 M 296 576 L 324 524 M 356 576 L 384 524 M 416 576 L 444 524 M 476 576 L 504 524 M 536 576 L 564 524 M 596 576 L 624 524 M 656 576 L 684 524 M 716 576 L 744 524 M 776 576 L 804 524',
-        stroke: '#334155',
+        stroke: '#94a3b8',
         strokeWidth: 1.2,
       },
-      // Anchor bolts in foundation
-      { d: 'M 222 524 V 554 M 588 524 V 554 M 788 524 V 554', stroke: '#94a3b8', strokeWidth: 1.6 },
+      { d: 'M 222 524 V 554 M 588 524 V 554 M 788 524 V 554', stroke: '#334155', strokeWidth: 1.6 },
     ],
     dimensions: [
       { x1: 88, y1: 118, x2: 88, y2: 296, label: '2.40m' },
@@ -316,6 +309,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'la', term: 'cumbrera', spoken: 'la cumbrera' },
         },
         english: 'Ridge (Ridge Board)',
+        definitionEs: 'Viga horizontal en la parte más alta del techo donde se unen las dos aguas.',
+        definitionEn: 'Horizontal beam along the very peak of the roof where opposing rafters meet.',
         fieldNote: 'Horizontal peak member where opposing roof rafters meet at the top.',
       },
       {
@@ -331,6 +326,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'la', term: 'limatesa', spoken: 'la limatesa' },
         },
         english: 'Hip (Hip Rafter)',
+        definitionEs: 'Arista exterior inclinada que baja desde la cumbrera hasta la esquina del techo.',
+        definitionEn: 'Outward-sloping exterior ridge where two angled roof planes meet at a corner.',
         fieldNote: 'External inclined angle where two sloped roof planes meet outward.',
       },
       {
@@ -351,6 +348,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'los', term: 'pares de cubierta', spoken: 'los pares de cubierta' },
         },
         english: 'Rafters / Roof Beams',
+        definitionEs: 'Maderos inclinados que sostienen la cubierta y llevan el peso del techo a las paredes.',
+        definitionEn: 'Sloped framing beams that form the roof pitch and carry roof loads down to the walls.',
         fieldNote: 'Sloped structural framing members transferring roof load to the walls.',
       },
       {
@@ -367,6 +366,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'el', term: 'tablero estructural', spoken: 'el tablero estructural' },
         },
         english: 'Roof Sheathing (Decking)',
+        definitionEs: 'Hojas de triplay u OSB clavadas sobre las vigas para formar la base rígida del techo.',
+        definitionEn: 'Plywood or OSB structural panels nailed over the rafters to create the solid roof deck.',
         fieldNote: 'OSB or plywood structural sheets nailed over rafters before underlayment.',
       },
       {
@@ -382,6 +383,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'la', term: 'limahoya', spoken: 'la limahoya' },
         },
         english: 'Roof Valley',
+        definitionEs: 'Ángulo interior en forma de V donde se juntan dos techos y corre el agua de lluvia.',
+        definitionEn: 'Internal V-shaped crease where two intersecting roof slopes meet and channel rainwater.',
         fieldNote: 'Internal V-channel where two intersecting roof slopes direct rainwater.',
       },
       {
@@ -398,6 +401,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'las', term: 'tejas', spoken: 'las tejas' },
         },
         english: 'Roof Shingles',
+        definitionEs: 'Piezas traslapadas que cubren el exterior del techo para protegerlo de la lluvia y el sol.',
+        definitionEn: 'Overlapping exterior roof pieces laid in rows to waterproof the roof against rain and sun.',
         fieldNote: 'Overlapping exterior weatherproofing courses laid from eave to ridge.',
       },
       {
@@ -414,6 +419,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'los', term: 'aleros', spoken: 'los aleros' },
         },
         english: 'Eaves (Overhang)',
+        definitionEs: 'Borde inferior del techo que sobresale de la pared exterior para alejar el agua.',
+        definitionEn: 'Lower edge of the roof that overhangs past the exterior wall to shed rainwater away.',
         fieldNote: 'Lower roof edge projecting beyond the exterior wall to shed rain.',
       },
       {
@@ -430,6 +437,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'los', term: 'muros de carga', spoken: 'los muros de carga' },
         },
         english: 'Walls (Framed Walls)',
+        definitionEs: 'Estructuras verticales armadas con barrotes que cierran la casa y cargan el techo.',
+        definitionEn: 'Vertical framed stud assemblies that enclose the building and support the roof load.',
         fieldNote: 'Vertical structural stud assemblies enclosing the floor plan.',
       },
       {
@@ -446,6 +455,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'el', term: 'cargadero', spoken: 'el cargadero', altSlang: 'el dintel' },
         },
         english: 'Header (Lintel)',
+        definitionEs: 'Viga horizontal reforzada que cruza por arriba de una puerta o ventana para cargar el peso.',
+        definitionEn: 'Reinforced horizontal structural beam spanning across the top of a door or window opening.',
         fieldNote: 'Load-bearing horizontal beam spanning across a window or door opening.',
       },
       {
@@ -462,6 +473,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'la', term: 'jamba', spoken: 'la jamba' },
         },
         english: 'Jamb (Side Post)',
+        definitionEs: 'Poste vertical a los lados de una puerta o ventana que sostiene los extremos del cabezal.',
+        definitionEn: 'Vertical framing post along either side of an opening that supports the header above.',
         fieldNote: 'Vertical framing side members supporting the header at an opening.',
       },
       {
@@ -478,6 +491,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'el', term: 'forjado de suelo', spoken: 'el forjado de suelo' },
         },
         english: 'Floor Deck (Subfloor)',
+        definitionEs: 'Plataforma de vigas y madera apoyada sobre la cimentación que forma la base del suelo.',
+        definitionEn: 'Joist and subfloor platform resting on the foundation that forms the structural floor base.',
         fieldNote: 'Joist and deck platform resting on the sill plate above the foundation.',
       },
       {
@@ -494,505 +509,1023 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'la', term: 'cimentación', spoken: 'la cimentación', altSlang: 'las zapatas' },
         },
         english: 'Foundation (Footings)',
+        definitionEs: 'Base de concreto armado enterrada en el terreno que ancla y sostiene toda la casa.',
+        definitionEn: 'Reinforced concrete footings and stem walls below grade that anchor the entire house.',
         fieldNote: 'Reinforced concrete footings and stem walls anchoring the structure.',
       },
     ],
   },
 
   // =========================================================================
-  // LEVEL 2: ABERTURAS Y ACABADOS (OPENINGS & ROUGH-IN)
+  // LEVEL 2: PLOMERÍA (BATHROOM / UNDER-SINK WALL CUTAWAY) — SHEET P-201
   // =========================================================================
   {
-    id: 'aberturas-acabados',
-    sheetNumber: 'A-204',
-    title: 'Aberturas y Acabados',
-    subtitle: 'Wall Section & MEP Rough-In',
+    id: 'plomeria',
+    sheetNumber: 'P-201',
+    title: 'Plomería',
+    subtitle: 'Bathroom & Under-Sink Cutaway',
     scaleLabel: 'ESC 1:20',
     viewBoxWidth: 1000,
     viewBoxHeight: 660,
     basePaths: [
-      // Ceiling / Top double plate
       {
-        d: 'M 96 74 H 904 V 114 H 96 Z',
-        fill: '#1e293b',
-        stroke: '#cbd5e1',
-        strokeWidth: 2.2,
-      },
-      { d: 'M 96 94 H 904', stroke: '#64748b', strokeWidth: 1.4 },
-      // Subfloor base band
-      {
-        d: 'M 72 574 H 928 V 610 H 72 Z',
-        fill: '#0f172a',
-        stroke: '#64748b',
+        d: 'M 48 64 H 952 V 92 H 48 Z',
+        fill: '#e2e8f0',
+        stroke: '#334155',
         strokeWidth: 2,
       },
-      // Bottom Plate (placa inferior)
       {
-        d: 'M 96 544 H 904 V 574 H 96 Z',
-        fill: '#1e293b',
-        stroke: '#e2e8f0',
-        strokeWidth: 2.4,
+        d: 'M 64 92 H 936 V 548 H 64 Z',
+        fill: '#ffffff',
+        fillOpacity: 0.96,
+        stroke: '#94a3b8',
+        strokeWidth: 1.6,
       },
-      // Main wall cavity background
       {
-        d: 'M 96 114 H 904 V 544 H 96 Z',
-        fill: '#0b1222',
-        fillOpacity: 0.7,
-        stroke: '#475569',
+        d: 'M 48 548 H 952 V 574 H 48 Z',
+        fill: '#e2e8f0',
+        stroke: '#0f172a',
+        strokeWidth: 2.2,
+      },
+      // Vent stack rising through roof
+      {
+        d: 'M 426 24 H 450 V 352 H 426 Z',
+        fill: '#cbd5e1',
+        stroke: '#0f172a',
+        strokeWidth: 2.2,
+      },
+      {
+        d: 'M 404 64 L 424 44 H 452 L 472 64 Z',
+        fill: '#e2e8f0',
+        stroke: '#334155',
         strokeWidth: 1.8,
       },
-      // Vertical framing studs (montantes)
-      // Stud 1 (left edge)
-      { d: 'M 96 114 H 124 V 544 H 96 Z', fill: '#1e293b', stroke: '#94a3b8', strokeWidth: 1.8 },
-      // Stud 2 (featured exposed stud - montante)
-      { d: 'M 244 114 H 274 V 544 H 244 Z', fill: '#1e293b', stroke: '#e2e8f0', strokeWidth: 2.2 },
-      // Stud 3
-      { d: 'M 382 114 H 412 V 544 H 382 Z', fill: '#1e293b', stroke: '#cbd5e1', strokeWidth: 2 },
-      // Stud 4
-      { d: 'M 512 114 H 542 V 544 H 512 Z', fill: '#1e293b', stroke: '#cbd5e1', strokeWidth: 2 },
-      // Window king/jack studs
-      { d: 'M 612 114 H 640 V 544 H 612 Z', fill: '#1e293b', stroke: '#cbd5e1', strokeWidth: 2 },
-      { d: 'M 874 114 H 904 V 544 H 874 Z', fill: '#1e293b', stroke: '#cbd5e1', strokeWidth: 2 },
-      // Cripple studs beneath window sill
-      { d: 'M 694 452 V 544 M 756 452 V 544 M 818 452 V 544', stroke: '#64748b', strokeWidth: 2 },
-      // Drywall cutaway sheet on far left (panel de yeso)
+      // Sloped drain stack & main drain (charcoal DWV)
       {
-        d: 'M 96 114 H 246 L 236 220 L 214 272 L 242 356 L 204 438 L 222 544 H 96 Z',
-        fill: '#24344d',
-        fillOpacity: 0.92,
-        stroke: '#e2e8f0',
+        d: 'M 422 352 H 454 V 508 L 578 552 V 576 H 316 V 544 L 422 508 Z',
+        fill: '#cbd5e1',
+        stroke: '#0f172a',
         strokeWidth: 2.4,
         strokeLinejoin: 'round',
       },
-      // Electrical Conduit (conducto) entering top plate down to junction box
       {
-        d: 'M 448 48 V 326 H 460 V 48 Z',
-        fill: '#334155',
-        stroke: '#e2e8f0',
+        d: 'M 198 548 H 228 V 574 L 428 594 V 618 L 198 594 Z',
+        fill: '#cbd5e1',
+        stroke: '#334155',
+        strokeWidth: 2.2,
+        strokeLinejoin: 'round',
+      },
+      {
+        d: 'M 420 536 L 636 584 L 630 612 L 414 564 Z',
+        fill: '#94a3b8',
+        fillOpacity: 0.55,
+        stroke: '#0f172a',
+        strokeWidth: 2.4,
+        strokeLinejoin: 'round',
+      },
+      {
+        d: 'M 454 416 H 668 V 438 H 454 Z',
+        fill: '#cbd5e1',
+        stroke: '#334155',
         strokeWidth: 2,
       },
-      // Junction Box (caja de registro)
+      // Cold water main & branches (CAD Blue #0284c7)
       {
-        d: 'M 420 326 H 488 V 394 H 420 Z',
-        fill: '#1e293b',
-        stroke: '#f8fafc',
+        d: 'M 94 612 V 454 H 316 V 466 H 106 V 612 Z',
+        fill: '#bae6fd',
+        stroke: '#0284c7',
+        strokeWidth: 2.2,
+      },
+      {
+        d: 'M 316 454 H 866 V 466 H 316 Z',
+        fill: '#bae6fd',
+        stroke: '#0284c7',
+        strokeWidth: 2,
+      },
+      // Hot water line (CAD Redline #dc2626)
+      {
+        d: 'M 526 612 V 490 H 816 V 502 H 538 V 612 Z',
+        fill: '#fecaca',
+        stroke: '#dc2626',
+        strokeWidth: 2,
+      },
+      // Main shutoff valve on incoming line
+      {
+        d: 'M 84 494 H 116 V 534 H 84 Z',
+        fill: '#fef3c7',
+        stroke: '#d97706',
         strokeWidth: 2.4,
       },
-      // Plumbing Pipe (tubería) - vertical riser + horizontal rough-in branch
       {
-        d: 'M 548 214 H 564 V 592 H 548 Z',
-        fill: '#1e3a5f',
-        stroke: '#e2e8f0',
+        d: 'M 116 514 H 140 M 140 492 V 536',
+        stroke: '#dc2626',
+        strokeWidth: 4,
+        strokeLinecap: 'round',
+      },
+      // Toilet (porcelain crisp black-on-white silhouette)
+      {
+        d: 'M 150 326 H 222 V 430 H 150 Z',
+        fill: '#f8fafc',
+        stroke: '#0f172a',
+        strokeWidth: 2.5,
+        strokeLinejoin: 'round',
+      },
+      {
+        d: 'M 144 316 H 228 V 326 H 144 Z',
+        fill: '#e2e8f0',
+        stroke: '#0f172a',
         strokeWidth: 2.2,
       },
       {
-        d: 'M 382 442 H 556 V 458 H 382 Z',
-        fill: '#1e3a5f',
-        stroke: '#e2e8f0',
-        strokeWidth: 2.2,
+        d: 'M 156 430 H 302 C 302 478, 274 494, 240 496 H 168 Z',
+        fill: '#ffffff',
+        stroke: '#0f172a',
+        strokeWidth: 2.5,
+        strokeLinejoin: 'round',
       },
-      // Window Frame outer casing (marco)
       {
-        d: 'M 640 162 H 874 V 422 H 640 Z',
-        fill: '#1e293b',
-        stroke: '#f8fafc',
-        strokeWidth: 2.6,
+        d: 'M 168 496 H 242 L 254 548 H 158 Z',
+        fill: '#f1f5f9',
+        stroke: '#0f172a',
+        strokeWidth: 2.3,
+        strokeLinejoin: 'round',
       },
-      // Window glazing opening inside frame
       {
-        d: 'M 664 186 H 850 V 408 H 664 Z',
-        fill: '#0b1829',
+        d: 'M 314 454 H 326 V 470 H 314 Z',
+        fill: '#e0f2fe',
+        stroke: '#0284c7',
+        strokeWidth: 1.6,
+      },
+      {
+        d: 'M 320 454 C 320 412, 232 454, 206 430',
+        stroke: '#475569',
+        strokeWidth: 2,
+        strokeDasharray: '4 2',
+        fill: 'none',
+      },
+      // Vanity cabinet dashed outline
+      {
+        d: 'M 596 312 H 896 V 548 H 596 Z',
+        fill: '#f8fafc',
+        fillOpacity: 0.45,
         stroke: '#94a3b8',
-        strokeWidth: 1.8,
+        strokeWidth: 1.6,
+        strokeDasharray: '7 5',
       },
-      // Window Sill & Stool (alféizar)
+      // Vanity Sink countertop + basin + gooseneck faucet
       {
-        d: 'M 622 420 H 892 V 452 H 622 Z',
-        fill: '#24344d',
-        stroke: '#f8fafc',
+        d: 'M 584 294 H 908 V 314 H 584 Z',
+        fill: '#e2e8f0',
+        stroke: '#0f172a',
         strokeWidth: 2.4,
+      },
+      {
+        d: 'M 638 314 H 832 C 826 356, 796 368, 735 368 C 674 368, 644 356, 638 314 Z',
+        fill: '#ffffff',
+        stroke: '#0f172a',
+        strokeWidth: 2.5,
+      },
+      {
+        d: 'M 726 294 V 250 C 726 226, 766 226, 766 254 V 264',
+        fill: 'none',
+        stroke: '#0f172a',
+        strokeWidth: 4.5,
+        strokeLinecap: 'round',
+      },
+      {
+        d: 'M 706 284 H 748 V 294 H 706 Z',
+        fill: '#cbd5e1',
+        stroke: '#0f172a',
+        strokeWidth: 2,
+      },
+      // P-trap under sink
+      {
+        d: 'M 725 368 V 434 C 725 478, 658 478, 658 434 V 416 H 680 V 434 C 680 456, 703 456, 703 434 V 368 Z',
+        fill: '#e2e8f0',
+        stroke: '#0f172a',
+        strokeWidth: 2.4,
+        strokeLinejoin: 'round',
+      },
+      // Angle stop sticking out of wall under sink
+      {
+        d: 'M 848 446 H 860 V 486 H 848 Z',
+        fill: '#cbd5e1',
+        stroke: '#334155',
+        strokeWidth: 2,
+      },
+      {
+        d: 'M 860 456 H 886 V 476 H 860 Z',
+        fill: '#fef3c7',
+        stroke: '#d97706',
+        strokeWidth: 2.2,
+      },
+      {
+        d: 'M 886 466 H 896 M 892 452 C 908 452, 908 480, 892 480 C 884 480, 884 452, 892 452 Z',
+        fill: '#e0f2fe',
+        stroke: '#0284c7',
+        strokeWidth: 2.4,
+      },
+      {
+        d: 'M 800 486 H 824 V 504 H 800 Z',
+        fill: '#fee2e2',
+        stroke: '#dc2626',
+        strokeWidth: 2,
+      },
+      // Braided flexible supply lines
+      {
+        d: 'M 870 456 C 870 398, 792 396, 760 314',
+        fill: 'none',
+        stroke: '#0284c7',
+        strokeWidth: 5,
+        strokeLinecap: 'round',
+      },
+      {
+        d: 'M 812 486 C 812 428, 766 410, 742 314',
+        fill: 'none',
+        stroke: '#dc2626',
+        strokeWidth: 3.5,
+        strokeLinecap: 'round',
+        strokeDasharray: '6 3',
+        opacity: 0.78,
       },
     ],
     detailPaths: [
-      // Drywall gypsum screw dimples and tapered edge note lines
-      { d: 'M 116 154 H 124 M 116 254 H 124 M 116 354 H 124 M 116 454 H 124', stroke: '#94a3b8', strokeWidth: 2 },
-      { d: 'M 104 330 H 232', stroke: '#64748b', strokeWidth: 1.2, strokeDasharray: '6 4' },
-      // Stud wood grain hatching on featured stud
-      { d: 'M 254 140 V 260 M 264 210 V 390 M 254 360 V 510', stroke: '#475569', strokeWidth: 1.1 },
-      // Fiberglass batt insulation classic architectural wave (aislamiento) in Bay 2
       {
-        d: 'M 280 132 C 374 132, 374 166, 280 166 C 374 166, 374 200, 280 200 C 374 200, 374 234, 280 234 C 374 234, 374 268, 280 268 C 374 268, 374 302, 280 302 C 374 302, 374 336, 280 336 C 374 336, 374 370, 280 370 C 374 370, 374 404, 280 404 C 374 404, 374 438, 280 438 C 374 438, 374 472, 280 472 C 374 472, 374 506, 280 506 C 374 506, 374 536, 280 536',
-        stroke: '#94a3b8',
+        d: 'M 140 92 V 548 M 342 92 V 548 M 556 92 V 548 M 778 92 V 548',
+        stroke: '#e2e8f0',
+        strokeWidth: 10,
+        opacity: 0.85,
+      },
+      { d: 'M 204 344 H 232', stroke: '#334155', strokeWidth: 3, strokeLinecap: 'round' },
+      { d: 'M 164 436 H 294', stroke: '#64748b', strokeWidth: 1.6 },
+      { d: 'M 712 280 V 286 M 742 280 V 286', stroke: '#475569', strokeWidth: 2.2 },
+      {
+        d: 'M 870 456 C 870 398, 792 396, 760 314',
+        stroke: '#ffffff',
         strokeWidth: 2,
+        strokeDasharray: '3 4',
         fill: 'none',
       },
-      // Conduit couplings & mounting strap
-      { d: 'M 443 164 H 465 M 443 248 H 465 M 443 318 H 465', stroke: '#f8fafc', strokeWidth: 2.2 },
-      // Junction box internal knockouts & wire loops
-      { d: 'M 432 338 H 476 V 382 H 432 Z', stroke: '#64748b', strokeWidth: 1.3 },
-      { d: 'M 446 352 C 446 344, 464 344, 464 358 C 464 370, 444 372, 444 362', stroke: '#94a3b8', strokeWidth: 1.6, fill: 'none' },
-      // Pipe elbow fitting collars & top cap
-      { d: 'M 544 214 H 568 M 544 438 H 568 M 544 462 H 568 M 404 438 V 462', stroke: '#f8fafc', strokeWidth: 2 },
-      // Window mullions & glass reflection lines
-      { d: 'M 757 186 V 408 M 664 297 H 850', stroke: '#64748b', strokeWidth: 1.8 },
-      { d: 'M 684 236 L 724 198 M 692 252 L 736 210 M 782 372 L 826 328', stroke: '#334155', strokeWidth: 1.5 },
-      // Window sill apron molding line
-      { d: 'M 632 436 H 882', stroke: '#94a3b8', strokeWidth: 1.4 },
-      // Bottom plate nail plate & wood section marks
-      { d: 'M 140 558 H 220 M 290 558 H 370 M 430 558 H 500', stroke: '#64748b', strokeWidth: 1.3 },
+      { d: 'M 720 392 H 708 M 652 430 H 686 M 664 410 V 444', stroke: '#334155', strokeWidth: 2.6 },
+      { d: 'M 418 408 H 458 M 418 446 H 458 M 420 350 H 456', stroke: '#334155', strokeWidth: 2.4 },
+      { d: 'M 438 220 V 140 M 431 154 L 438 140 L 445 154', stroke: '#475569', strokeWidth: 1.6 },
+      { d: 'M 476 558 L 560 578 M 548 567 L 560 578 L 545 582', stroke: '#0f172a', strokeWidth: 1.6 },
+      { d: 'M 100 590 V 556 M 95 566 L 100 556 L 105 566', stroke: '#0284c7', strokeWidth: 1.6 },
     ],
     dimensions: [
-      { x1: 259, y1: 42, x2: 397, y2: 42, label: '406mm O.C.' },
-      { x1: 640, y1: 136, x2: 874, y2: 136, label: '1.20m' },
-      { x1: 944, y1: 162, x2: 944, y2: 452, label: '1.35m' },
+      { x1: 54, y1: 92, x2: 54, y2: 548, label: '2.44m' },
+      { x1: 936, y1: 304, x2: 936, y2: 548, label: '0.84m' },
     ],
     annotations: [
-      { x: 164, y: 142, text: '13mm', anchor: 'middle' },
-      { x: 328, y: 128, text: 'R-19', anchor: 'middle' },
-      { x: 582, y: 230, text: 'Ø 19mm', anchor: 'start' },
+      { x: 462, y: 40, text: 'VENT Ø50mm', anchor: 'start' },
+      { x: 100, y: 636, text: 'AGUA FRÍA', anchor: 'start' },
+      { x: 644, y: 604, text: 'PEND. 2%', anchor: 'start' },
     ],
     hotspots: [
       {
-        id: 'panel-de-yeso',
+        id: 'inodoro',
         code: '01',
-        xPct: 16.5,
-        yPct: 44,
-        hitRadiusPct: 6,
-        highlightPaths: ['M 96 114 H 246 L 236 220 L 214 272 L 242 356 L 204 438 L 222 544 H 96 Z'],
-        highlightFillPaths: ['M 96 114 H 246 L 236 220 L 214 272 L 242 356 L 204 438 L 222 544 H 96 Z'],
-        variants: {
-          formal: { article: 'el', term: 'panel de yeso', spoken: 'el panel de yeso' },
-          obra: { article: 'la', term: 'tablaroca', spoken: 'la tablaroca', altSlang: 'el chirrok / drywall' },
-          espana: { article: 'la', term: 'placa de pladur', spoken: 'la placa de pladur', altSlang: 'cartón-yeso' },
-        },
-        english: 'Drywall (Gypsum Board)',
-        fieldNote: 'Interior gypsum board sheets fastened over framing after rough-in inspection.',
-      },
-      {
-        id: 'montante',
-        code: '02',
-        xPct: 26,
-        yPct: 29,
-        hitRadiusPct: 5.2,
-        highlightPaths: ['M 244 114 H 274 V 544 H 244 Z'],
-        highlightFillPaths: ['M 244 114 H 274 V 544 H 244 Z'],
-        variants: {
-          formal: { article: 'el', term: 'montante', spoken: 'el montante' },
-          obra: { article: 'el', term: 'barrote / poste', spoken: 'el barrote', altSlang: 'el stud / el 2x4' },
-          espana: { article: 'el', term: 'montante', spoken: 'el montante', altSlang: 'pie derecho' },
-        },
-        english: 'Wall Stud',
-        fieldNote: 'Vertical framing member spaced at 16" (406mm) on center.',
-      },
-      {
-        id: 'aislamiento',
-        code: '03',
-        xPct: 33,
-        yPct: 56,
-        hitRadiusPct: 5.8,
-        highlightPaths: ['M 274 120 H 382 V 540 H 274 Z'],
-        highlightFillPaths: ['M 274 120 H 382 V 540 H 274 Z'],
-        variants: {
-          formal: { article: 'el', term: 'aislamiento', spoken: 'el aislamiento' },
-          obra: { article: 'el', term: 'aislante', spoken: 'el aislante', altSlang: 'la insulación / la fibra' },
-          espana: { article: 'el', term: 'aislamiento térmico', spoken: 'el aislamiento térmico', altSlang: 'lana mineral' },
-        },
-        english: 'Insulation (Batt)',
-        fieldNote: 'Thermal and acoustic batt installed snugly inside stud cavities.',
-      },
-      {
-        id: 'conducto',
-        code: '04',
-        xPct: 45.4,
-        yPct: 27,
-        hitRadiusPct: 5.5,
-        highlightPaths: ['M 448 48 V 326 H 460 V 48 Z'],
-        highlightFillPaths: ['M 448 48 V 326 H 460 V 48 Z'],
-        variants: {
-          formal: { article: 'el', term: 'conducto', spoken: 'el conducto' },
-          obra: { article: 'el', term: 'tubo conduit', spoken: 'el tubo conduit', altSlang: 'la tubería eléctrica' },
-          espana: { article: 'el', term: 'tubo corrugado', spoken: 'el tubo corrugado', altSlang: 'canalización' },
-        },
-        english: 'Electrical Conduit',
-        fieldNote: 'Protective EMT or PVC raceway routing electrical conductors through walls.',
-      },
-      {
-        id: 'caja-de-registro',
-        code: '05',
-        xPct: 45.4,
-        yPct: 54.5,
-        hitRadiusPct: 5.5,
-        highlightPaths: ['M 420 326 H 488 V 394 H 420 Z'],
-        highlightFillPaths: ['M 420 326 H 488 V 394 H 420 Z'],
-        variants: {
-          formal: { article: 'la', term: 'caja de registro', spoken: 'la caja de registro' },
-          obra: { article: 'la', term: 'chalupa / caja', spoken: 'la chalupa', altSlang: 'el box / caja eléctrica' },
-          espana: { article: 'la', term: 'caja de empalmes', spoken: 'la caja de empalmes', altSlang: 'caja de registro' },
-        },
-        english: 'Junction Box (J-Box)',
-        fieldNote: 'Metal or PVC enclosure housing wire splices, switches, or receptacles.',
-      },
-      {
-        id: 'tuberia',
-        code: '06',
-        xPct: 55.6,
+        xPct: 22.5,
         yPct: 68,
-        hitRadiusPct: 5.5,
-        highlightPaths: ['M 548 214 H 564 V 592 H 548 Z', 'M 382 442 H 556 V 458 H 382 Z'],
-        highlightFillPaths: ['M 548 214 H 564 V 592 H 548 Z', 'M 382 442 H 556 V 458 H 382 Z'],
+        hitRadiusPct: 6.2,
+        highlightPaths: [
+          'M 144 316 H 228 V 326 H 222 V 430 H 302 C 302 478, 274 494, 240 496 H 242 L 254 548 H 158 L 168 496 L 156 430 H 150 V 326 H 144 Z',
+        ],
+        highlightFillPaths: [
+          'M 150 326 H 222 V 430 H 302 C 302 478, 274 494, 240 496 L 254 548 H 158 L 168 496 H 156 Z',
+        ],
         variants: {
-          formal: { article: 'la', term: 'tubería', spoken: 'la tubería' },
-          obra: { article: 'la', term: 'tubería', spoken: 'la tubería', altSlang: 'la plomería / la pipa' },
-          espana: { article: 'la', term: 'tubería de fontanería', spoken: 'la tubería de fontanería' },
+          formal: { article: 'el', term: 'inodoro', spoken: 'el inodoro' },
+          obra: { article: 'la', term: 'taza', spoken: 'la taza', altSlang: 'el toilet / el excusado' },
+          espana: { article: 'el', term: 'inodoro', spoken: 'el inodoro', altSlang: 'el váter' },
         },
-        english: 'Plumbing Pipe',
-        fieldNote: 'Copper, PEX, or PVC water supply and drain lines roughed through studs.',
+        english: 'Toilet',
+        definitionEs: 'Mueble sanitario de porcelana con tanque y taza conectado al agua fría y al drenaje del piso.',
+        definitionEn: 'Porcelain bathroom fixture with tank and bowl connected to the cold water supply and floor drain.',
+        fieldNote: 'Floor-mounted vitreous china fixture anchored to the closet flange over the drain line.',
       },
       {
-        id: 'placa-inferior',
-        code: '07',
-        xPct: 33,
-        yPct: 84.5,
-        hitRadiusPct: 5.5,
-        highlightPaths: ['M 96 544 H 904 V 574 H 96 Z'],
-        highlightFillPaths: ['M 210 544 H 520 V 574 H 210 Z'],
+        id: 'valvula-principal',
+        code: '02',
+        xPct: 10.5,
+        yPct: 77,
+        hitRadiusPct: 5.8,
+        highlightPaths: [
+          'M 84 494 H 116 V 534 H 84 Z',
+          'M 116 514 H 140 M 140 492 V 536',
+        ],
+        highlightFillPaths: ['M 84 494 H 116 V 534 H 84 Z'],
         variants: {
-          formal: { article: 'la', term: 'placa inferior', spoken: 'la placa inferior' },
-          obra: { article: 'la', term: 'solera inferior', spoken: 'la solera inferior', altSlang: 'el bottom plate / el canal' },
-          espana: { article: 'el', term: 'canal inferior', spoken: 'el canal inferior', altSlang: 'solera de arranque' },
+          formal: { article: 'la', term: 'válvula principal', spoken: 'la válvula principal' },
+          obra: { article: 'la', term: 'llave general', spoken: 'la llave general', altSlang: 'el main shutoff' },
+          espana: { article: 'la', term: 'llave de paso general', spoken: 'la llave de paso general' },
         },
-        english: 'Bottom Plate (Sole Plate)',
-        fieldNote: 'Horizontal base plate anchored to the deck that anchors all wall studs.',
+        english: 'Main Shutoff Valve',
+        definitionEs: 'Válvula de compuerta o bola en la entrada principal que corta el agua de toda la casa.',
+        definitionEn: 'Gate or ball valve on the main incoming water line that shuts off water to the entire building.',
+        fieldNote: 'Primary isolation valve installed where the main water service enters the structure.',
       },
       {
-        id: 'marco',
-        code: '08',
-        xPct: 76,
+        id: 'tubo-ventilacion',
+        code: '03',
+        xPct: 43.8,
         yPct: 26,
         hitRadiusPct: 5.8,
-        highlightPaths: ['M 640 162 H 874 V 422 H 640 Z', 'M 664 186 H 850 V 408 H 664 Z'],
-        highlightFillPaths: ['M 640 162 H 874 V 186 H 640 Z'],
+        highlightPaths: ['M 426 24 H 450 V 352 H 426 Z'],
+        highlightFillPaths: ['M 426 24 H 450 V 352 H 426 Z'],
         variants: {
-          formal: { article: 'el', term: 'marco', spoken: 'el marco' },
-          obra: { article: 'el', term: 'marco', spoken: 'el marco', altSlang: 'el frame / el contramarco' },
-          espana: { article: 'el', term: 'cerco / marco', spoken: 'el cerco', altSlang: 'premarco' },
+          formal: { article: 'el', term: 'tubo de ventilación', spoken: 'el tubo de ventilación' },
+          obra: { article: 'el', term: 'vent', spoken: 'el vent', altSlang: 'el respiradero / el tubo de aire' },
+          espana: { article: 'la', term: 'tubería de ventilación', spoken: 'la tubería de ventilación' },
         },
-        english: 'Window Frame',
-        fieldNote: 'Perimeter sash and casing assembly squaring the window unit in the opening.',
+        english: 'Vent Stack',
+        definitionEs: 'Tubo vertical que sube hasta salir por el techo para igualar la presión y sacar gases del drenaje.',
+        definitionEn: 'Vertical pipe extending up through the roof to equalize drain pressure and vent sewer gases.',
+        fieldNote: 'Protects P-trap water seals from siphoning dry when fixtures drain.',
       },
       {
-        id: 'alfeizar',
-        code: '09',
-        xPct: 76,
-        yPct: 66,
-        hitRadiusPct: 5.8,
-        highlightPaths: ['M 622 420 H 892 V 452 H 622 Z'],
-        highlightFillPaths: ['M 622 420 H 892 V 452 H 622 Z'],
+        id: 'lavabo',
+        code: '04',
+        xPct: 73.5,
+        yPct: 47,
+        hitRadiusPct: 6.2,
+        highlightPaths: [
+          'M 584 294 H 908 V 314 H 584 Z',
+          'M 638 314 H 832 C 826 356, 796 368, 735 368 C 674 368, 644 356, 638 314 Z',
+          'M 726 294 V 250 C 726 226, 766 226, 766 254 V 264',
+        ],
+        highlightFillPaths: [
+          'M 638 314 H 832 C 826 356, 796 368, 735 368 C 674 368, 644 356, 638 314 Z',
+        ],
         variants: {
-          formal: { article: 'el', term: 'alféizar', spoken: 'el alféizar' },
-          obra: { article: 'el', term: 'repisón / alféizar', spoken: 'el repisón', altSlang: 'el sill / el antepecho' },
-          espana: { article: 'el', term: 'alféizar', spoken: 'el alféizar', altSlang: 'vierteaguas' },
+          formal: { article: 'el', term: 'lavabo', spoken: 'el lavabo' },
+          obra: { article: 'el', term: 'sink', spoken: 'el sink', altSlang: 'el lavamanos' },
+          espana: { article: 'el', term: 'lavabo', spoken: 'el lavabo' },
         },
-        english: 'Window Sill',
-        fieldNote: 'Horizontal bottom ledge beneath the window frame that sheds water outward.',
+        english: 'Bathroom Sink (Lavatory)',
+        definitionEs: 'Taza con llave mezcladora montada sobre el mueble del baño para lavarse las manos.',
+        definitionEn: 'Basin and faucet assembly mounted on the bathroom vanity countertop for washing.',
+        fieldNote: 'Fed by hot and cold supply lines and drained through a 1-1/4" tailpiece into the P-trap.',
+      },
+      {
+        id: 'sifon',
+        code: '05',
+        xPct: 69.5,
+        yPct: 68,
+        hitRadiusPct: 5.5,
+        highlightPaths: [
+          'M 725 368 V 434 C 725 478, 658 478, 658 434 V 416 H 680 V 434 C 680 456, 703 456, 703 434 V 368 Z',
+        ],
+        highlightFillPaths: [
+          'M 725 368 V 434 C 725 478, 658 478, 658 434 V 416 H 680 V 434 C 680 456, 703 456, 703 434 V 368 Z',
+        ],
+        variants: {
+          formal: { article: 'el', term: 'sifón', spoken: 'el sifón' },
+          obra: { article: 'la', term: 'trampa P', spoken: 'la trampa P', altSlang: 'el céspol / el P-trap' },
+          espana: { article: 'el', term: 'sifón', spoken: 'el sifón' },
+        },
+        english: 'P-Trap',
+        definitionEs: 'Curva en forma de U debajo del lavabo que retiene agua para bloquear malos olores del drenaje.',
+        definitionEn: 'U-shaped pipe bend under the sink drain that holds a water seal to block sewer odors.',
+        fieldNote: 'Connected with hand-tightened slip-joint nuts so clogs or dropped items can be cleared easily.',
+      },
+      {
+        id: 'llave-de-paso',
+        code: '06',
+        xPct: 87.5,
+        yPct: 71,
+        hitRadiusPct: 5.5,
+        highlightPaths: [
+          'M 848 446 H 860 V 486 H 848 Z',
+          'M 860 456 H 886 V 476 H 860 Z',
+          'M 886 466 H 896 M 892 452 C 908 452, 908 480, 892 480 C 884 480, 884 452, 892 452 Z',
+        ],
+        highlightFillPaths: ['M 860 456 H 886 V 476 H 860 Z'],
+        variants: {
+          formal: { article: 'la', term: 'llave de paso', spoken: 'la llave de paso' },
+          obra: { article: 'el', term: 'angle stop', spoken: 'el angle stop', altSlang: 'la llave angular' },
+          espana: { article: 'la', term: 'llave de escuadra', spoken: 'la llave de escuadra' },
+        },
+        english: 'Angle Stop Valve',
+        definitionEs: 'Válvula pequeña en la pared que corta el agua directamente al lavabo o al inodoro.',
+        definitionEn: 'Compact wall shutoff valve mounted under a sink or toilet to isolate water to that fixture.',
+        fieldNote: 'Quarter-turn compression or sweat valve installed on each stub-out behind fixtures.',
+      },
+      {
+        id: 'manguera-suministro',
+        code: '07',
+        xPct: 81.5,
+        yPct: 58,
+        hitRadiusPct: 5.5,
+        highlightPaths: ['M 870 456 C 870 398, 792 396, 760 314'],
+        variants: {
+          formal: { article: 'la', term: 'manguera de suministro', spoken: 'la manguera de suministro' },
+          obra: { article: 'la', term: 'línea de agua', spoken: 'la línea de agua', altSlang: 'el supply line / la manguera trenzada' },
+          espana: { article: 'el', term: 'latiguillo flexible', spoken: 'el latiguillo flexible' },
+        },
+        english: 'Braided Supply Line',
+        definitionEs: 'Manguera flexible trenzada que conecta la llave de paso de la pared con la llave del lavabo.',
+        definitionEn: 'Flexible braided stainless-steel hose connecting the wall angle stop valve to the faucet or toilet.',
+        fieldNote: 'Typically 3/8" compression at the angle stop to 1/2" FIP at the faucet shank.',
+      },
+      {
+        id: 'tuberia-desague',
+        code: '08',
+        xPct: 49,
+        yPct: 83,
+        hitRadiusPct: 6,
+        highlightPaths: [
+          'M 422 352 H 454 V 508 L 578 552 V 576 H 316 V 544 L 422 508 Z',
+          'M 420 536 L 636 584 L 630 612 L 414 564 Z',
+        ],
+        highlightFillPaths: ['M 420 536 L 636 584 L 630 612 L 414 564 Z'],
+        variants: {
+          formal: { article: 'la', term: 'tubería de desagüe', spoken: 'la tubería de desagüe' },
+          obra: { article: 'el', term: 'drenaje', spoken: 'el drenaje', altSlang: 'el tubo de desagüe / el PVC' },
+          espana: { article: 'la', term: 'tubería de evacuación', spoken: 'la tubería de evacuación', altSlang: 'el bajante' },
+        },
+        english: 'Drain Pipe (DWV)',
+        definitionEs: 'Tubo grueso con pendiente dentro de la pared y el piso que lleva las aguas negras hacia la salida.',
+        definitionEn: 'Larger dark pipe sloped downward inside the wall and floor carrying wastewater away from fixtures.',
+        fieldNote: 'ABS or Schedule 40 PVC pipe pitched at least 1/4" per foot (2% slope) for gravity drainage.',
       },
     ],
   },
 
   // =========================================================================
-  // LEVEL 3: CUARTO MECÁNICO / TI (COMMERCIAL MEP)
+  // LEVEL 3: ELECTRICIDAD (ELECTRICAL WALL & PANEL CUTAWAY) — SHEET E-201
+  // =========================================================================
+  {
+    id: 'electricidad',
+    sheetNumber: 'E-201',
+    title: 'Electricidad',
+    subtitle: 'Panel, Conduit & Branch Circuit',
+    scaleLabel: 'ESC 1:20',
+    viewBoxWidth: 1000,
+    viewBoxHeight: 660,
+    basePaths: [
+      {
+        d: 'M 64 62 H 936 V 92 H 64 Z',
+        fill: '#e2e8f0',
+        stroke: '#334155',
+        strokeWidth: 2,
+      },
+      {
+        d: 'M 64 560 H 936 V 590 H 64 Z',
+        fill: '#e2e8f0',
+        stroke: '#0f172a',
+        strokeWidth: 2.2,
+      },
+      {
+        d: 'M 48 590 H 952 V 618 H 48 Z',
+        fill: '#f1f5f9',
+        stroke: '#64748b',
+        strokeWidth: 1.8,
+      },
+      {
+        d: 'M 64 92 H 936 V 560 H 64 Z',
+        fill: '#ffffff',
+        fillOpacity: 0.96,
+        stroke: '#94a3b8',
+        strokeWidth: 1.6,
+      },
+      // Timber framing studs
+      { d: 'M 64 92 H 86 V 560 H 64 Z', fill: '#f1f5f9', stroke: '#64748b', strokeWidth: 1.6 },
+      { d: 'M 332 92 H 358 V 560 H 332 Z', fill: '#f1f5f9', stroke: '#64748b', strokeWidth: 1.8 },
+      { d: 'M 520 92 H 546 V 560 H 520 Z', fill: '#f1f5f9', stroke: '#64748b', strokeWidth: 1.8 },
+      { d: 'M 716 92 H 742 V 560 H 716 Z', fill: '#f1f5f9', stroke: '#64748b', strokeWidth: 1.8 },
+      { d: 'M 910 92 H 936 V 560 H 910 Z', fill: '#f1f5f9', stroke: '#64748b', strokeWidth: 1.6 },
+
+      // Electrical Panel
+      {
+        d: 'M 98 136 H 286 V 454 H 98 Z',
+        fill: '#f1f5f9',
+        stroke: '#0f172a',
+        strokeWidth: 2.8,
+      },
+      {
+        d: 'M 114 152 H 270 V 438 H 114 Z',
+        fill: '#ffffff',
+        stroke: '#475569',
+        strokeWidth: 1.8,
+      },
+      {
+        d: 'M 164 166 H 220 V 196 H 164 Z',
+        fill: '#cbd5e1',
+        stroke: '#0f172a',
+        strokeWidth: 1.8,
+      },
+      // Left breaker column
+      { d: 'M 128 214 H 184 V 236 H 128 Z', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 1.5 },
+      { d: 'M 128 242 H 184 V 264 H 128 Z', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 1.5 },
+      { d: 'M 128 270 H 184 V 292 H 128 Z', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 1.5 },
+      { d: 'M 128 298 H 184 V 320 H 128 Z', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 1.5 },
+      { d: 'M 128 326 H 184 V 348 H 128 Z', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 1.5 },
+      { d: 'M 128 354 H 184 V 376 H 128 Z', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 1.5 },
+      // Right breaker column
+      { d: 'M 200 214 H 256 V 236 H 200 Z', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 1.5 },
+      { d: 'M 200 242 H 256 V 264 H 200 Z', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 1.5 },
+      { d: 'M 200 270 H 256 V 292 H 200 Z', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 1.5 },
+      { d: 'M 200 354 H 256 V 376 H 200 Z', fill: '#e2e8f0', stroke: '#334155', strokeWidth: 1.5 },
+
+      // Featured 20A Circuit Breaker
+      {
+        d: 'M 198 298 H 260 V 346 H 198 Z',
+        fill: '#fef3c7',
+        stroke: '#d97706',
+        strokeWidth: 2.6,
+      },
+      {
+        d: 'M 208 310 H 224 V 334 H 208 Z',
+        fill: '#f59e0b',
+        stroke: '#0f172a',
+        strokeWidth: 1.5,
+      },
+
+      // Ground bar & ground wire
+      {
+        d: 'M 126 404 H 206 V 422 H 126 Z',
+        fill: '#fef3c7',
+        stroke: '#b45309',
+        strokeWidth: 2,
+      },
+      {
+        d: 'M 154 422 V 604',
+        fill: 'none',
+        stroke: '#15803d',
+        strokeWidth: 5,
+        strokeLinecap: 'round',
+      },
+      {
+        d: 'M 132 604 H 176 M 140 612 H 168 M 148 620 H 160',
+        stroke: '#15803d',
+        strokeWidth: 2.6,
+        strokeLinecap: 'round',
+      },
+
+      // Rigid metallic EMT conduit
+      {
+        d: 'M 236 136 V 126 C 236 112, 248 108, 266 108 H 450 C 468 108, 476 116, 476 134 V 214',
+        fill: 'none',
+        stroke: '#0f172a',
+        strokeWidth: 14,
+        strokeLinecap: 'butt',
+      },
+      {
+        d: 'M 236 136 V 126 C 236 112, 248 108, 266 108 H 450 C 468 108, 476 116, 476 134 V 214',
+        fill: 'none',
+        stroke: '#e2e8f0',
+        strokeWidth: 9,
+        strokeLinecap: 'butt',
+      },
+
+      // Junction box (blue PVC / steel)
+      {
+        d: 'M 436 214 H 520 V 302 H 436 Z',
+        fill: '#e0f2fe',
+        fillOpacity: 0.95,
+        stroke: '#0284c7',
+        strokeWidth: 2.6,
+      },
+      {
+        d: 'M 448 226 H 508 V 290 H 448 Z',
+        fill: '#ffffff',
+        stroke: '#0284c7',
+        strokeWidth: 1.4,
+      },
+
+      // Romex NM-B yellow wiring through studs
+      {
+        d: 'M 520 264 H 742',
+        fill: 'none',
+        stroke: '#d97706',
+        strokeWidth: 7.5,
+        strokeLinecap: 'round',
+      },
+      {
+        d: 'M 520 264 H 742',
+        fill: 'none',
+        stroke: '#facc15',
+        strokeWidth: 4,
+        strokeLinecap: 'round',
+      },
+      {
+        d: 'M 742 264 H 760',
+        fill: 'none',
+        stroke: '#d97706',
+        strokeWidth: 6.5,
+      },
+      {
+        d: 'M 742 264 C 752 264, 756 274, 756 292 V 454 H 762',
+        fill: 'none',
+        stroke: '#d97706',
+        strokeWidth: 6.5,
+        strokeLinejoin: 'round',
+      },
+      {
+        d: 'M 742 264 C 752 264, 756 274, 756 292 V 454 H 762',
+        fill: 'none',
+        stroke: '#facc15',
+        strokeWidth: 3.5,
+        strokeLinejoin: 'round',
+      },
+      {
+        d: 'M 804 206 V 126 H 910',
+        fill: 'none',
+        stroke: '#64748b',
+        strokeWidth: 4,
+        strokeDasharray: '8 4',
+        opacity: 0.75,
+      },
+
+      // Light switch plate
+      {
+        d: 'M 760 206 H 848 V 336 H 760 Z',
+        fill: '#f8fafc',
+        stroke: '#0f172a',
+        strokeWidth: 2.6,
+      },
+      {
+        d: 'M 792 246 H 816 V 296 H 792 Z',
+        fill: '#e2e8f0',
+        stroke: '#334155',
+        strokeWidth: 1.8,
+      },
+      {
+        d: 'M 796 254 H 812 V 274 H 796 Z',
+        fill: '#f59e0b',
+        stroke: '#0f172a',
+        strokeWidth: 1.6,
+      },
+
+      // Duplex outlet plate
+      {
+        d: 'M 760 404 H 848 V 536 H 760 Z',
+        fill: '#f8fafc',
+        stroke: '#0f172a',
+        strokeWidth: 2.6,
+      },
+      {
+        d: 'M 782 422 H 826 L 832 432 V 452 L 826 462 H 782 L 776 452 V 432 Z',
+        fill: '#ffffff',
+        stroke: '#0f172a',
+        strokeWidth: 2,
+      },
+      {
+        d: 'M 782 478 H 826 L 832 488 V 508 L 826 518 H 782 L 776 508 V 488 Z',
+        fill: '#ffffff',
+        stroke: '#0f172a',
+        strokeWidth: 2,
+      },
+    ],
+    detailPaths: [
+      { d: 'M 225 134 H 247 M 310 98 V 118 M 404 98 V 118 M 465 170 H 487 M 465 212 H 487', stroke: '#0f172a', strokeWidth: 3 },
+      { d: 'M 192 204 V 382', stroke: '#64748b', strokeWidth: 2 },
+      { d: 'M 170 220 V 230 M 170 248 V 258 M 170 276 V 286 M 170 304 V 314 M 170 332 V 342 M 170 360 V 370 M 212 220 V 230 M 212 248 V 258 M 212 276 V 286 M 212 360 V 370', stroke: '#0f172a', strokeWidth: 2.5 },
+      { d: 'M 138 408 V 418 M 154 408 V 418 M 170 408 V 418 M 186 408 V 418 M 198 408 V 418', stroke: '#b45309', strokeWidth: 2 },
+      { d: 'M 154 422 V 604', stroke: '#b45309', strokeWidth: 1.6, strokeDasharray: '6 5' },
+      { d: 'M 464 236 C 464 256, 488 256, 492 238', stroke: '#d97706', strokeWidth: 2.4, fill: 'none' },
+      { d: 'M 460 274 C 466 254, 494 254, 502 274', stroke: '#0f172a', strokeWidth: 2.2, fill: 'none' },
+      { d: 'M 472 248 L 484 248 L 481 260 L 475 260 Z', fill: '#dc2626', stroke: '#7f1d1d', strokeWidth: 1.2 },
+      { d: 'M 524 250 H 542 V 278 H 524 Z M 720 250 H 738 V 278 H 720 Z', fill: '#cbd5e1', stroke: '#334155', strokeWidth: 1.4 },
+      { d: 'M 800 224 H 808 M 800 318 H 808', stroke: '#475569', strokeWidth: 2.2, strokeLinecap: 'round' },
+      { d: 'M 792 430 V 446 M 816 432 V 444', stroke: '#0f172a', strokeWidth: 3, strokeLinecap: 'round' },
+      { d: 'M 800 454 C 800 448, 808 448, 808 454 Z', fill: '#15803d', stroke: '#15803d', strokeWidth: 1.5 },
+      { d: 'M 792 486 V 502 M 816 488 V 500', stroke: '#0f172a', strokeWidth: 3, strokeLinecap: 'round' },
+      { d: 'M 800 510 C 800 504, 808 504, 808 510 Z', fill: '#15803d', stroke: '#15803d', strokeWidth: 1.5 },
+      { d: 'M 800 470 H 808', stroke: '#475569', strokeWidth: 2.2, strokeLinecap: 'round' },
+    ],
+    dimensions: [
+      { x1: 345, y1: 42, x2: 533, y2: 42, label: '406mm O.C.' },
+      { x1: 882, y1: 470, x2: 882, y2: 560, label: '0.40m' },
+      { x1: 882, y1: 270, x2: 882, y2: 560, label: '1.20m' },
+    ],
+    annotations: [
+      { x: 192, y: 128, text: '200A · 120/240V', anchor: 'middle' },
+      { x: 242, y: 326, text: '20A', anchor: 'middle' },
+      { x: 632, y: 248, text: '12/2 NM-B', anchor: 'middle' },
+    ],
+    hotspots: [
+      {
+        id: 'tablero-electrico-res',
+        code: '01',
+        xPct: 18.5,
+        yPct: 26,
+        hitRadiusPct: 6,
+        highlightPaths: ['M 98 136 H 286 V 454 H 98 Z'],
+        highlightFillPaths: ['M 98 136 H 286 V 454 H 98 Z'],
+        variants: {
+          formal: { article: 'el', term: 'tablero eléctrico', spoken: 'el tablero eléctrico' },
+          obra: { article: 'el', term: 'panel', spoken: 'el panel', altSlang: 'la caja de breakers' },
+          espana: { article: 'el', term: 'cuadro eléctrico', spoken: 'el cuadro eléctrico' },
+        },
+        english: 'Electrical Panel',
+        definitionEs: 'Caja metálica principal con dos columnas de interruptores que reparte la luz a cada circuito.',
+        definitionEn: 'Metal load-center enclosure housing columns of circuit breakers that distribute power to branch circuits.',
+        fieldNote: 'Main service distribution enclosure containing main disconnect, breakers, neutral, and ground bars.',
+      },
+      {
+        id: 'interruptor-automatico',
+        code: '02',
+        xPct: 23,
+        yPct: 49,
+        hitRadiusPct: 5.5,
+        highlightPaths: ['M 198 298 H 260 V 346 H 198 Z'],
+        highlightFillPaths: ['M 198 298 H 260 V 346 H 198 Z'],
+        variants: {
+          formal: { article: 'el', term: 'interruptor automático', spoken: 'el interruptor automático' },
+          obra: { article: 'el', term: 'breaker / la pastilla', spoken: 'el breaker, o la pastilla', altSlang: 'el bréiker' },
+          espana: { article: 'el', term: 'magnetotérmico', spoken: 'el magnetotérmico', altSlang: 'el automático' },
+        },
+        english: 'Circuit Breaker',
+        definitionEs: 'Interruptor individual dentro del panel que se bota solo si hay sobrecarga o cortocircuito.',
+        definitionEn: 'Individual switch inside the panel that automatically trips off during an overload or short circuit.',
+        fieldNote: 'Rated by amperage (typically 15A for lighting, 20A for outlets) to protect wire gauge from overheating.',
+      },
+      {
+        id: 'cable-a-tierra',
+        code: '03',
+        xPct: 15.5,
+        yPct: 76,
+        hitRadiusPct: 5.8,
+        highlightPaths: [
+          'M 126 404 H 206 V 422 H 126 Z',
+          'M 154 422 V 604',
+          'M 132 604 H 176 M 140 612 H 168 M 148 620 H 160',
+        ],
+        highlightFillPaths: ['M 126 404 H 206 V 422 H 126 Z'],
+        variants: {
+          formal: { article: 'el', term: 'cable a tierra', spoken: 'el cable a tierra' },
+          obra: { article: 'la', term: 'tierra', spoken: 'la tierra', altSlang: 'el ground / cobre pelón' },
+          espana: { article: 'la', term: 'toma de tierra', spoken: 'la toma de tierra' },
+        },
+        english: 'Ground Wire',
+        definitionEs: 'Cable verde o de cobre desnudo conectado a la barra de tierra para desviar fallas eléctricas de forma segura.',
+        definitionEn: 'Bare copper or green wire bonded to the ground bar that safely routes fault current into the earth.',
+        fieldNote: 'Bonds all metallic boxes and panel enclosures to the grounding electrode system to prevent shock.',
+      },
+      {
+        id: 'conducto-elec',
+        code: '04',
+        xPct: 37,
+        yPct: 17,
+        hitRadiusPct: 5.8,
+        highlightPaths: [
+          'M 236 136 V 126 C 236 112, 248 108, 266 108 H 450 C 468 108, 476 116, 476 134 V 214',
+        ],
+        variants: {
+          formal: { article: 'el', term: 'conducto', spoken: 'el conducto' },
+          obra: { article: 'el', term: 'tubo conduit', spoken: 'el tubo conduit', altSlang: 'el EMT / la tubería' },
+          espana: { article: 'el', term: 'tubo protector', spoken: 'el tubo protector', altSlang: 'tubo rígido' },
+        },
+        english: 'Conduit (EMT)',
+        definitionEs: 'Tubo metálico rígido con codos y coples que protege los cables eléctricos desde el panel.',
+        definitionEn: 'Rigid metallic pipe with bends and couplings that shields electrical conductors from damage.',
+        fieldNote: 'EMT thin-wall steel tubing bent with a hand bender and anchored with straps and set-screw couplings.',
+      },
+      {
+        id: 'caja-registro-elec',
+        code: '05',
+        xPct: 47.8,
+        yPct: 39,
+        hitRadiusPct: 5.8,
+        highlightPaths: ['M 436 214 H 520 V 302 H 436 Z'],
+        highlightFillPaths: ['M 436 214 H 520 V 302 H 436 Z'],
+        variants: {
+          formal: { article: 'la', term: 'caja de registro', spoken: 'la caja de registro' },
+          obra: { article: 'la', term: 'chalupa / la caja', spoken: 'la chalupa, o la caja', altSlang: 'el j-box' },
+          espana: { article: 'la', term: 'caja de derivación', spoken: 'la caja de derivación', altSlang: 'caja de empalmes' },
+        },
+        english: 'Junction Box',
+        definitionEs: 'Caja metálica o azul clavada al barrote donde se hacen y protegen los amarres de cables.',
+        definitionEn: 'Metal or blue PVC enclosure fastened to a stud that safely houses wire splices and connections.',
+        fieldNote: 'All wire splices must remain enclosed inside an accessible junction box per electrical code.',
+      },
+      {
+        id: 'cableado',
+        code: '06',
+        xPct: 63,
+        yPct: 40,
+        hitRadiusPct: 5.8,
+        highlightPaths: [
+          'M 520 264 H 742',
+          'M 742 264 C 752 264, 756 274, 756 292 V 454 H 762',
+        ],
+        variants: {
+          formal: { article: 'el', term: 'cableado', spoken: 'el cableado' },
+          obra: { article: 'el', term: 'cable / el Romex', spoken: 'el cable, o el Romex', altSlang: 'el 12-2' },
+          espana: { article: 'el', term: 'cableado eléctrico', spoken: 'el cableado eléctrico', altSlang: 'la manguera' },
+        },
+        english: 'Wiring (Romex NM-B)',
+        definitionEs: 'Cables con forro amarillo o blanco que cruzan por perforaciones en los barrotes hacia apagadores y contactos.',
+        definitionEn: 'Yellow or white sheathed NM-B cables routed through drilled stud holes to feed switches and outlets.',
+        fieldNote: 'Yellow jacket denotes 12 AWG (20A circuits); white jacket denotes 14 AWG (15A lighting circuits).',
+      },
+      {
+        id: 'apagador',
+        code: '07',
+        xPct: 80.5,
+        yPct: 41,
+        hitRadiusPct: 5.8,
+        highlightPaths: ['M 760 206 H 848 V 336 H 760 Z'],
+        highlightFillPaths: ['M 760 206 H 848 V 336 H 760 Z'],
+        variants: {
+          formal: { article: 'el', term: 'apagador', spoken: 'el apagador' },
+          obra: { article: 'el', term: 'switch', spoken: 'el switch', altSlang: 'el apagador de pared' },
+          espana: { article: 'el', term: 'interruptor de luz', spoken: 'el interruptor de luz' },
+        },
+        english: 'Light Switch',
+        definitionEs: 'Placa con palanca en la pared que abre o cierra el paso de corriente para prender y apagar luces.',
+        definitionEn: 'Wall-mounted toggle switch plate that opens or closes the circuit to turn lighting on and off.',
+        fieldNote: 'Mounted roughly 48" (1.20m) above finished floor on the latch side of doorways.',
+      },
+      {
+        id: 'tomacorriente',
+        code: '08',
+        xPct: 80.5,
+        yPct: 71.5,
+        hitRadiusPct: 5.8,
+        highlightPaths: ['M 760 404 H 848 V 536 H 760 Z'],
+        highlightFillPaths: ['M 760 404 H 848 V 536 H 760 Z'],
+        variants: {
+          formal: { article: 'el', term: 'tomacorriente', spoken: 'el tomacorriente' },
+          obra: { article: 'el', term: 'contacto / el outlet', spoken: 'el contacto, o el outlet', altSlang: 'el plug' },
+          espana: { article: 'el', term: 'enchufe', spoken: 'el enchufe', altSlang: 'base de enchufe' },
+        },
+        english: 'Duplex Outlet',
+        definitionEs: 'Placa doble en la parte baja de la pared con dos entradas para enchufar aparatos eléctricos.',
+        definitionEn: 'Two-socket wall receptacle mounted near the floor for plugging in corded appliances and tools.',
+        fieldNote: 'Standard 120V grounded duplex receptacle wired with hot (brass), neutral (silver), and ground (green).',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // LEVEL 4: CUARTO MECÁNICO / TI (COMMERCIAL MEP) — SHEET M-401
   // =========================================================================
   {
     id: 'cuarto-mecanico',
-    sheetNumber: 'M-301',
+    sheetNumber: 'M-401',
     title: 'Cuarto Mecánico / TI',
     subtitle: 'Commercial MEP & Plenum',
     scaleLabel: 'ESC 1:25',
     viewBoxWidth: 1000,
     viewBoxHeight: 660,
     basePaths: [
-      // Structural concrete deck above plenum
       {
         d: 'M 72 48 H 928 V 74 H 72 Z',
-        fill: '#1e293b',
-        stroke: '#94a3b8',
+        fill: '#e2e8f0',
+        stroke: '#334155',
         strokeWidth: 2,
       },
-      // Room floor slab
       {
         d: 'M 72 578 H 928 V 608 H 72 Z',
-        fill: '#1e293b',
-        stroke: '#94a3b8',
+        fill: '#e2e8f0',
+        stroke: '#0f172a',
         strokeWidth: 2.2,
       },
-      // Room outer walls
       {
         d: 'M 92 74 H 908 V 578 H 92 Z',
-        fill: '#0b1222',
-        fillOpacity: 0.65,
+        fill: '#ffffff',
+        fillOpacity: 0.96,
         stroke: '#64748b',
-        strokeWidth: 2,
+        strokeWidth: 1.8,
       },
-      // Rectangular HVAC Main Supply Ductwork (conductos de aire)
       {
         d: 'M 96 96 H 596 V 176 H 96 Z',
-        fill: '#1e293b',
-        stroke: '#f8fafc',
+        fill: '#f1f5f9',
+        stroke: '#0f172a',
         strokeWidth: 2.5,
       },
-      // Duct branch drop down to air diffuser
       {
         d: 'M 278 176 H 326 V 256 H 278 Z',
-        fill: '#162336',
-        stroke: '#cbd5e1',
+        fill: '#e2e8f0',
+        stroke: '#334155',
         strokeWidth: 2,
       },
-      // Cable Tray (charola portacables) in upper right plenum
       {
         d: 'M 642 122 H 904 V 156 H 642 Z',
-        fill: '#1e293b',
-        stroke: '#e2e8f0',
+        fill: '#f1f5f9',
+        stroke: '#0f172a',
         strokeWidth: 2.2,
       },
-      // Suspended Ceiling T-Bar Grid plane (retícula de plafón)
       {
         d: 'M 92 254 H 908 L 872 294 H 128 Z',
-        fill: '#162336',
-        fillOpacity: 0.85,
-        stroke: '#cbd5e1',
+        fill: '#f8fafc',
+        fillOpacity: 0.95,
+        stroke: '#334155',
         strokeWidth: 2.2,
         strokeLinejoin: 'round',
       },
-      // Air Diffuser mounted flush in ceiling grid (difusor de aire)
       {
         d: 'M 244 256 H 360 L 348 292 H 256 Z',
-        fill: '#0f172a',
-        stroke: '#f8fafc',
+        fill: '#ffffff',
+        stroke: '#0f172a',
         strokeWidth: 2.2,
       },
-      // Fire Protection Main Pipe & Sprinkler Drop (rociador contra incendios)
       {
         d: 'M 476 206 H 614 V 218 H 476 Z',
-        fill: '#331c24',
-        stroke: '#e2e8f0',
+        fill: '#fee2e2',
+        stroke: '#dc2626',
         strokeWidth: 1.8,
       },
       {
         d: 'M 516 218 H 528 V 298 H 516 Z',
-        fill: '#331c24',
-        stroke: '#f8fafc',
+        fill: '#fee2e2',
+        stroke: '#dc2626',
         strokeWidth: 2,
       },
-      // Sprinkler deflector assembly below ceiling
       {
         d: 'M 508 298 H 536 L 529 318 H 515 Z',
-        fill: '#1e293b',
-        stroke: '#f8fafc',
+        fill: '#fecaca',
+        stroke: '#991b1b',
         strokeWidth: 2,
       },
-      // Electrical Panel Cabinet on left wall (tablero eléctrico)
       {
         d: 'M 126 350 H 264 V 540 H 126 Z',
-        fill: '#1e293b',
-        stroke: '#f8fafc',
+        fill: '#f1f5f9',
+        stroke: '#0f172a',
         strokeWidth: 2.6,
       },
-      // Conduit risers feeding electrical panel from plenum
       {
         d: 'M 152 294 V 350 M 174 294 V 350 M 196 294 V 350 M 218 294 V 350',
-        stroke: '#94a3b8',
+        stroke: '#475569',
         strokeWidth: 3,
       },
-      // Mechanical Pipe Riser & Shutoff Valve (válvula de cierre)
       {
         d: 'M 402 294 H 422 V 578 H 402 Z',
-        fill: '#1e3a5f',
-        stroke: '#cbd5e1',
+        fill: '#bae6fd',
+        stroke: '#0284c7',
         strokeWidth: 2,
       },
-      // Valve body & handwheel
       {
         d: 'M 388 466 H 436 V 508 H 388 Z',
-        fill: '#1e293b',
-        stroke: '#f8fafc',
+        fill: '#fef3c7',
+        stroke: '#d97706',
         strokeWidth: 2.2,
       },
       {
         d: 'M 362 478 H 388 M 362 456 V 518',
-        stroke: '#f8fafc',
-        strokeWidth: 3.2,
+        stroke: '#dc2626',
+        strokeWidth: 3.4,
         strokeLinecap: 'round',
       },
-      // Fire-Rated Glazing commercial partition on right (acristalamiento cortafuego)
       {
         d: 'M 562 332 H 880 V 578 H 562 Z',
-        fill: '#16253b',
-        stroke: '#f8fafc',
+        fill: '#f1f5f9',
+        stroke: '#0f172a',
         strokeWidth: 2.6,
       },
-      // Inner glazing panes (two tall fire-rated vision lites)
       {
         d: 'M 580 350 H 712 V 560 H 580 Z',
-        fill: '#0b1829',
-        stroke: '#94a3b8',
+        fill: '#f0f9ff',
+        stroke: '#334155',
         strokeWidth: 1.8,
       },
       {
         d: 'M 730 350 H 862 V 560 H 730 Z',
-        fill: '#0b1829',
-        stroke: '#94a3b8',
+        fill: '#f0f9ff',
+        stroke: '#334155',
         strokeWidth: 1.8,
       },
     ],
     detailPaths: [
-      // Hanger threaded rods from concrete deck to HVAC duct & cable tray
       { d: 'M 180 74 V 96 M 420 74 V 96 M 560 74 V 96 M 700 74 V 122 M 850 74 V 122', stroke: '#64748b', strokeWidth: 1.5 },
-      // HVAC Duct sheet-metal cross-breaks (X creases) and flange seams
-      {
-        d: 'M 220 96 V 176 M 360 96 V 176 M 500 96 V 176',
-        stroke: '#cbd5e1',
-        strokeWidth: 2,
-      },
+      { d: 'M 220 96 V 176 M 360 96 V 176 M 500 96 V 176', stroke: '#334155', strokeWidth: 2 },
       {
         d: 'M 96 96 L 220 176 M 220 96 L 96 176 M 220 96 L 360 176 M 360 96 L 220 176 M 360 96 L 500 176 M 500 96 L 360 176',
-        stroke: '#475569',
+        stroke: '#94a3b8',
         strokeWidth: 1.2,
       },
-      // Cable tray ladder rungs & bundled cables
       {
         d: 'M 672 122 V 156 M 706 122 V 156 M 740 122 V 156 M 774 122 V 156 M 808 122 V 156 M 842 122 V 156 M 876 122 V 156',
         stroke: '#64748b',
         strokeWidth: 1.6,
       },
-      { d: 'M 642 134 H 904 M 642 144 H 904', stroke: '#94a3b8', strokeWidth: 1.4 },
-      // Ceiling grid T-bar perspective cross-tees
+      { d: 'M 642 134 H 904 M 642 144 H 904', stroke: '#475569', strokeWidth: 1.4 },
       {
         d: 'M 190 254 L 210 294 M 390 254 L 398 294 M 486 254 L 490 294 M 586 254 L 580 294 M 686 254 L 672 294 M 786 254 L 764 294',
-        stroke: '#64748b',
+        stroke: '#94a3b8',
         strokeWidth: 1.5,
       },
-      { d: 'M 110 274 H 890', stroke: '#64748b', strokeWidth: 1.4 },
-      // Air diffuser concentric louver blades
-      { d: 'M 264 266 H 340 M 272 276 H 332 M 280 284 H 324', stroke: '#94a3b8', strokeWidth: 1.4 },
-      // Sprinkler spray arc hint
-      { d: 'M 502 326 Q 522 336 542 326', stroke: '#64748b', strokeWidth: 1.4, strokeDasharray: '4 3', fill: 'none' },
-      // Electrical panel inner dead-front & dual breaker columns
+      { d: 'M 110 274 H 890', stroke: '#94a3b8', strokeWidth: 1.4 },
+      { d: 'M 264 266 H 340 M 272 276 H 332 M 280 284 H 324', stroke: '#475569', strokeWidth: 1.4 },
+      { d: 'M 502 326 Q 522 336 542 326', stroke: '#dc2626', strokeWidth: 1.5, strokeDasharray: '4 3', fill: 'none' },
       { d: 'M 142 368 H 248 V 522 H 142 Z', stroke: '#64748b', strokeWidth: 1.5 },
-      { d: 'M 195 384 V 508', stroke: '#475569', strokeWidth: 1.4 },
+      { d: 'M 195 384 V 508', stroke: '#64748b', strokeWidth: 1.4 },
       {
         d: 'M 156 392 H 184 M 156 408 H 184 M 156 424 H 184 M 156 440 H 184 M 156 456 H 184 M 156 472 H 184 M 156 488 H 184 M 206 392 H 234 M 206 408 H 234 M 206 424 H 234 M 206 440 H 234 M 206 456 H 234 M 206 472 H 234 M 206 488 H 234',
-        stroke: '#94a3b8',
+        stroke: '#334155',
         strokeWidth: 2,
       },
-      // Fire-rated wired glazing diamond mesh subtle hint
       {
         d: 'M 580 410 L 640 350 M 580 470 L 700 350 M 580 530 L 712 398 M 610 560 L 712 458 M 670 560 L 712 518 M 730 410 L 790 350 M 730 470 L 850 350 M 730 530 L 862 398 M 760 560 L 862 458 M 820 560 L 862 518',
-        stroke: '#253952',
+        stroke: '#cbd5e1',
         strokeWidth: 1.2,
       },
       {
         d: 'M 580 458 L 682 560 M 580 398 L 712 530 M 610 350 L 712 452 M 730 458 L 832 560 M 730 398 L 862 530 M 760 350 L 862 452',
-        stroke: '#253952',
+        stroke: '#cbd5e1',
         strokeWidth: 1.2,
       },
     ],
@@ -1021,6 +1554,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'los', term: 'conductos de climatización', spoken: 'los conductos de climatización' },
         },
         english: 'HVAC Ductwork',
+        definitionEs: 'Ductos rectangulares de lámina colgados en el plafón que llevan aire acondicionado a cada oficina.',
+        definitionEn: 'Rectangular galvanized sheet-metal air trunks suspended in the plenum to deliver conditioned air.',
         fieldNote: 'Galvanized sheet-metal supply and return trunks suspended in the plenum.',
       },
       {
@@ -1037,6 +1572,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'la', term: 'bandeja portacables', spoken: 'la bandeja portacables' },
         },
         english: 'Cable Tray',
+        definitionEs: 'Escalerilla metálica suspendida arriba del plafón que ordena y sostiene los cables de red y datos.',
+        definitionEn: 'Overhead metal ladder tray suspended in the plenum to route and support data and control cabling.',
         fieldNote: 'Overhead ladder tray routing low-voltage data and control cabling.',
       },
       {
@@ -1053,6 +1590,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'el', term: 'difusor de impulsión', spoken: 'el difusor de impulsión' },
         },
         english: 'Supply Air Diffuser',
+        definitionEs: 'Rejilla cuadrada montada en el plafón que reparte de manera pareja el aire del ducto.',
+        definitionEn: 'Louvered square terminal mounted flush in the ceiling grid that spreads conditioned air evenly.',
         fieldNote: 'Louvered ceiling terminal distributing conditioned air evenly across a TI suite.',
       },
       {
@@ -1069,6 +1608,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'el', term: 'rociador automático', spoken: 'el rociador automático' },
         },
         english: 'Fire Sprinkler Head',
+        definitionEs: 'Cabeza rociadora que baja por el techo y se activa con el calor para apagar incendios con agua.',
+        definitionEn: 'Heat-activated fire suppression head dropping through the ceiling to spray water during a fire.',
         fieldNote: 'Heat-activated NFPA fire suppression head dropping through the ceiling plane.',
       },
       {
@@ -1085,6 +1626,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'el', term: 'falso techo registrable', spoken: 'el falso techo registrable' },
         },
         english: 'Suspended Ceiling Grid',
+        definitionEs: 'Armazón colgante de perfiles en T que sostiene las placas acústicas y oculta los ductos arriba.',
+        definitionEn: 'Suspended T-bar grid holding removable acoustic ceiling tiles below the mechanical plenum.',
         fieldNote: 'Modular T-bar suspension grid holding removable acoustic tiles below the plenum.',
       },
       {
@@ -1101,6 +1644,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'el', term: 'cuadro eléctrico', spoken: 'el cuadro eléctrico' },
         },
         english: 'Electrical Panel (Panelboard)',
+        definitionEs: 'Gabinete eléctrico comercial montado en la pared que distribuye energía a todo el piso.',
+        definitionEn: 'Commercial circuit breaker enclosure mounted on the wall distributing power across the floor.',
         fieldNote: 'Commercial circuit breaker enclosure distributing branch power across the floor.',
       },
       {
@@ -1117,6 +1662,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'la', term: 'llave de corte', spoken: 'la llave de corte', altSlang: 'válvula de seccionamiento' },
         },
         english: 'Shutoff Valve (Isolation Valve)',
+        definitionEs: 'Válvula con volante rojo en la tubería vertical para cortar el agua del cuarto mecánico.',
+        definitionEn: 'Manual red-wheel isolation valve on the vertical riser pipe to shut off water service.',
         fieldNote: 'Manual mechanical isolation valve used to shut down water or riser service.',
       },
       {
@@ -1133,6 +1680,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
           espana: { article: 'el', term: 'vidrio cortafuegos', spoken: 'el vidrio cortafuegos', altSlang: 'acristalamiento EI-60' },
         },
         english: 'Fire-Rated Glazing',
+        definitionEs: 'Vidrio especial certificado en marco de acero que frena el paso del fuego y humo por 60 minutos.',
+        definitionEn: 'Certified fire-resistant glass assembly in steel mullions engineered to contain fire and smoke for 60 minutes.',
         fieldNote: 'Tested fire-resistant glass assembly in steel mullions preserving corridor egress.',
       },
     ],

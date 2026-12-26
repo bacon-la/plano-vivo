@@ -11,8 +11,8 @@
   #root {
     height: 100%;
     font-family: var(--font-sans);
-    background-color: #0f172a;
-    color: #f1f5f9;
+    background-color: #ffffff;
+    color: #0f172a;
     overscroll-behavior: none;
     -webkit-tap-highlight-color: transparent;
   }
@@ -23,24 +23,24 @@
   font-variant-numeric: tabular-nums;
 }
 
-.blueprint-grid-bg {
-  background-color: #0f172a;
+.cad-paper-bg {
+  background-color: #ffffff;
   background-image:
-    linear-gradient(to right, rgba(56, 189, 248, 0.065) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(56, 189, 248, 0.065) 1px, transparent 1px),
-    linear-gradient(to right, rgba(56, 189, 248, 0.025) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(56, 189, 248, 0.025) 1px, transparent 1px);
+    linear-gradient(to right, rgba(226, 232, 240, 0.9) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(226, 232, 240, 0.9) 1px, transparent 1px),
+    linear-gradient(to right, rgba(241, 245, 249, 0.9) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(241, 245, 249, 0.9) 1px, transparent 1px);
   background-size: 64px 64px, 64px 64px, 16px 16px, 16px 16px;
 }
 
 @keyframes amberFlash {
   0%, 100% {
-    opacity: 0.95;
+    opacity: 1;
     transform: scale(1);
   }
   50% {
-    opacity: 0.35;
-    transform: scale(1.14);
+    opacity: 0.4;
+    transform: scale(1.12);
   }
 }
 
@@ -51,18 +51,18 @@
   }
   50% {
     opacity: 0.45;
-    transform: scale(1.16);
+    transform: scale(1.14);
   }
 }
 
-@keyframes tealPop {
+@keyframes cadPop {
   0% {
-    opacity: 0.3;
-    transform: scale(0.85);
+    opacity: 0.35;
+    transform: scale(0.86);
   }
   60% {
     opacity: 1;
-    transform: scale(1.12);
+    transform: scale(1.08);
   }
   100% {
     opacity: 1;
@@ -88,8 +88,8 @@
   transform-origin: center;
 }
 
-.animate-teal-pop {
-  animation: tealPop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.animate-cad-pop {
+  animation: cadPop 220ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -101,7 +101,7 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-amber-flash,
   .animate-aim-pulse,
-  .animate-teal-pop,
+  .animate-cad-pop,
   .animate-subtle-shake {
     animation: none;
   }

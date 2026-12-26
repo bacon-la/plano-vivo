@@ -397,11 +397,11 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
       onPointerLeave={handleContainerPointerUpOrCancel}
       onWheel={handleWheel}
       style={{ touchAction: 'none' }}
-      className={`relative flex-1 min-h-0 w-full blueprint-grid-bg overflow-hidden flex items-center justify-center p-1.5 sm:p-3 lg:p-4 select-none ${
+      className={`relative flex-1 min-h-0 w-full cad-paper-bg overflow-hidden flex items-center justify-center p-1.5 sm:p-3 lg:p-4 select-none ${
         isZoomed ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
     >
-      {/* Zoomable & Pannable Blueprint Stage */}
+      {/* Zoomable & Pannable CAD Sheet Stage */}
       <div
         className="w-full h-full flex items-center justify-center will-change-transform"
         style={{
@@ -414,54 +414,65 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
           preserveAspectRatio="xMidYMid meet"
           role="img"
           aria-label={`${level.title} — ${level.subtitle}`}
-          className="w-full h-full max-w-6xl select-none"
+          className="w-full h-full max-w-6xl select-none drop-shadow-[0_1px_4px_rgba(15,23,42,0.06)]"
         >
           <defs>
-            <pattern id={`bp-grid-${level.id}`} width="40" height="40" patternUnits="userSpaceOnUse">
+            <pattern id={`cad-grid-${level.id}`} width="40" height="40" patternUnits="userSpaceOnUse">
               <path
                 d="M 40 0 L 0 0 0 40"
                 fill="none"
-                stroke="#1e3a5f"
-                strokeWidth="0.7"
-                strokeOpacity="0.45"
+                stroke="#e2e8f0"
+                strokeWidth="0.8"
+                strokeOpacity="0.9"
               />
             </pattern>
-            <filter id="teal-glow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="0" stdDeviation="4.5" floodColor="#2dd4bf" floodOpacity="0.7" />
+            <filter id="cad-cyan-glow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="0" stdDeviation="3.5" floodColor="#0284c7" floodOpacity="0.45" />
             </filter>
-            <filter id="amber-glow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="0" stdDeviation="5.5" floodColor="#f59e0b" floodOpacity="0.8" />
+            <filter id="cad-red-glow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="0" stdDeviation="3.5" floodColor="#dc2626" floodOpacity="0.45" />
+            </filter>
+            <filter id="cad-amber-glow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="0" stdDeviation="4.5" floodColor="#f59e0b" floodOpacity="0.65" />
             </filter>
           </defs>
 
-          {/* Drawing Sheet Frame */}
+          {/* Architectural Drawing Sheet Border */}
           <rect
-            x="12"
-            y="12"
-            width={vw - 24}
-            height={vh - 24}
-            rx="6"
-            fill={`url(#bp-grid-${level.id})`}
-            stroke="#334155"
-            strokeWidth="1.5"
+            x="10"
+            y="10"
+            width={vw - 20}
+            height={vh - 20}
+            fill="#ffffff"
+            stroke="#0f172a"
+            strokeWidth="2"
+          />
+          <rect
+            x="16"
+            y="16"
+            width={vw - 32}
+            height={vh - 32}
+            fill={`url(#cad-grid-${level.id})`}
+            stroke="#cbd5e1"
+            strokeWidth="1"
           />
 
           {/* Corner Registration Marks */}
-          <g stroke="#475569" strokeWidth="1.5" fill="none">
-            <path d="M 22 36 V 22 H 36" />
-            <path d={`M ${vw - 36} 22 H ${vw - 22} V 36`} />
-            <path d={`M 22 ${vh - 36} V ${vh - 22} H 36`} />
-            <path d={`M ${vw - 36} ${vh - 22} H ${vw - 22} V ${vh - 36}`} />
+          <g stroke="#0f172a" strokeWidth="1.5" fill="none">
+            <path d="M 24 38 V 24 H 38" />
+            <path d={`M ${vw - 38} 24 H ${vw - 24} V 38`} />
+            <path d={`M 24 ${vh - 38} V ${vh - 24} H 38`} />
+            <path d={`M ${vw - 38} ${vh - 24} H ${vw - 24} V ${vh - 38}`} />
           </g>
 
-          {/* Quiet Sheet Identifier */}
-          <g className="font-mono-tech" fill="#64748b" fontSize="12">
-            <text x="34" y="38">
-              {level.sheetNumber} · {level.scaleLabel}
+          {/* Sheet Title-Block Callout */}
+          <g className="font-mono-tech" fill="#334155" fontSize="11.5" fontWeight="700">
+            <text x="36" y="40">
+              {level.sheetNumber} · {level.title.toUpperCase()} · {level.scaleLabel}
             </text>
           </g>
 
-          {/* Base Structural Architecture Geometry */}
+          {/* Base Structural CAD Linework */}
           <g aria-hidden="true">
             {level.basePaths.map((p, idx) => (
               <path
@@ -469,7 +480,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                 d={p.d}
                 fill={p.fill ?? 'none'}
                 fillOpacity={p.fillOpacity ?? 1}
-                stroke={p.stroke ?? '#cbd5e1'}
+                stroke={p.stroke ?? '#0f172a'}
                 strokeWidth={p.strokeWidth ?? 2}
                 strokeDasharray={p.strokeDasharray}
                 strokeLinecap={p.strokeLinecap ?? 'round'}
@@ -487,18 +498,18 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                 d={p.d}
                 fill={p.fill ?? 'none'}
                 fillOpacity={p.fillOpacity ?? 1}
-                stroke={p.stroke ?? '#64748b'}
-                strokeWidth={p.strokeWidth ?? 1.4}
+                stroke={p.stroke ?? '#475569'}
+                strokeWidth={p.strokeWidth ?? 1.3}
                 strokeDasharray={p.strokeDasharray}
                 strokeLinecap={p.strokeLinecap ?? 'round'}
                 strokeLinejoin={p.strokeLinejoin ?? 'round'}
-                opacity={p.opacity ?? 0.9}
+                opacity={p.opacity ?? 0.95}
               />
             ))}
           </g>
 
           {/* Dimension Witness Lines */}
-          <g aria-hidden="true" className="font-mono-tech" fontSize="11" fill="#64748b">
+          <g aria-hidden="true" className="font-mono-tech" fontSize="11" fill="#475569">
             {level.dimensions.map((dim, idx) => {
               const isVertical = Math.abs(dim.x1 - dim.x2) < 2;
               const mx = (dim.x1 + dim.x2) / 2;
@@ -510,13 +521,13 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                     y1={dim.y1}
                     x2={dim.x2}
                     y2={dim.y2}
-                    stroke="#334155"
-                    strokeWidth="1.2"
+                    stroke="#94a3b8"
+                    strokeWidth="1.1"
                   />
                   {isVertical ? (
                     <>
-                      <line x1={dim.x1 - 5} y1={dim.y1} x2={dim.x1 + 5} y2={dim.y1} stroke="#475569" strokeWidth="1.2" />
-                      <line x1={dim.x2 - 5} y1={dim.y2} x2={dim.x2 + 5} y2={dim.y2} stroke="#475569" strokeWidth="1.2" />
+                      <line x1={dim.x1 - 5} y1={dim.y1} x2={dim.x1 + 5} y2={dim.y1} stroke="#64748b" strokeWidth="1.2" />
+                      <line x1={dim.x2 - 5} y1={dim.y2} x2={dim.x2 + 5} y2={dim.y2} stroke="#64748b" strokeWidth="1.2" />
                       <text
                         x={mx - 8}
                         y={my}
@@ -528,8 +539,8 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                     </>
                   ) : (
                     <>
-                      <line x1={dim.x1} y1={dim.y1 - 5} x2={dim.x1} y2={dim.y1 + 5} stroke="#475569" strokeWidth="1.2" />
-                      <line x1={dim.x2} y1={dim.y2 - 5} x2={dim.x2} y2={dim.y2 + 5} stroke="#475569" strokeWidth="1.2" />
+                      <line x1={dim.x1} y1={dim.y1 - 5} x2={dim.x1} y2={dim.y1 + 5} stroke="#64748b" strokeWidth="1.2" />
+                      <line x1={dim.x2} y1={dim.y2 - 5} x2={dim.x2} y2={dim.y2 + 5} stroke="#64748b" strokeWidth="1.2" />
                       <text x={mx} y={my - 6} textAnchor="middle">
                         {dim.label}
                       </text>
@@ -541,7 +552,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
           </g>
 
           {/* Static Architectural Notes */}
-          <g aria-hidden="true" className="font-mono-tech" fontSize="11" fill="#64748b">
+          <g aria-hidden="true" className="font-mono-tech" fontSize="11" fill="#475569">
             {level.annotations.map((note, idx) => (
               <text key={`note-${idx}`} x={note.x} y={note.y} textAnchor={note.anchor ?? 'start'}>
                 {note.text}
@@ -549,7 +560,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
             ))}
           </g>
 
-          {/* Highlight Geometry Layer (Aimed Preview / Study Selected / Found / Correct / Amber Flash) */}
+          {/* Highlight Geometry Layer (Aimed Redline/Cyan, Found Cyan, Correct Emerald, Target Amber Flash) */}
           <g aria-hidden="true">
             {level.hotspots.map((hotspot) => {
               const isAimed = aimedId === hotspot.id;
@@ -563,36 +574,36 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
               const strokeColor = isAmberFlash
                 ? '#f59e0b'
                 : isWrong
-                  ? '#f87171'
-                  : isAimed && mode !== 'estudio'
-                    ? '#f59e0b'
-                    : '#2dd4bf';
+                  ? '#dc2626'
+                  : isCorrectFlash
+                    ? '#059669'
+                    : isAimed
+                      ? mode === 'estudio'
+                        ? '#0284c7'
+                        : '#dc2626'
+                      : '#0284c7';
 
-              const fillColor = isAmberFlash
-                ? '#f59e0b'
-                : isWrong
-                  ? '#f87171'
-                  : isAimed && mode !== 'estudio'
-                    ? '#f59e0b'
-                    : '#2dd4bf';
+              const fillColor = strokeColor;
 
               const fillAlpha =
                 isAimed || isCorrectFlash || isAmberFlash
-                  ? 0.28
+                  ? 0.24
                   : isFound
                     ? 0.14
-                    : 0.22;
+                    : 0.2;
 
               return (
                 <g
                   key={`hl-${hotspot.id}`}
                   className={isAmberFlash ? 'animate-amber-flash' : undefined}
                   filter={
-                    isAmberFlash || (isAimed && mode !== 'estudio')
-                      ? 'url(#amber-glow)'
-                      : isAimed || isCorrectFlash
-                        ? 'url(#teal-glow)'
-                        : undefined
+                    isAmberFlash
+                      ? 'url(#cad-amber-glow)'
+                      : isAimed && mode !== 'estudio'
+                        ? 'url(#cad-red-glow)'
+                        : isAimed || isCorrectFlash
+                          ? 'url(#cad-cyan-glow)'
+                          : undefined
                   }
                 >
                   {hotspot.highlightFillPaths?.map((d, i) => (
@@ -604,10 +615,10 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                       d={d}
                       fill="none"
                       stroke={strokeColor}
-                      strokeWidth={isAmberFlash || isAimed || isCorrectFlash ? 4.4 : 2.6}
+                      strokeWidth={isAmberFlash || isAimed || isCorrectFlash ? 4.4 : 2.8}
                       strokeLinecap="round"
                       strokeLinejoin="round"
-                      opacity={isFound && !isCorrectFlash && !isAimed ? 0.72 : 1}
+                      opacity={isFound && !isCorrectFlash && !isAimed ? 0.78 : 1}
                     />
                   ))}
                 </g>
@@ -615,7 +626,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
             })}
           </g>
 
-          {/* Interactive Hotspot Targets (Generous Hitboxes + Aim Pulse + Hold Progress Ring) */}
+          {/* Interactive Hotspot Targets */}
           <g>
             {level.hotspots.map((hotspot) => {
               const { cx, cy, hitR } = getCoords(hotspot);
@@ -628,31 +639,39 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
               const hasMissHistory = (missedCounts[hotspot.id] ?? 0) > 0 && mode === 'estudio';
 
               const nodeStroke = isAmberFlash
-                ? '#f59e0b'
+                ? '#d97706'
                 : isWrong
-                  ? '#f87171'
-                  : isCorrectFlash || (isAimed && mode === 'estudio') || isFound
-                    ? '#2dd4bf'
-                    : '#f59e0b';
+                  ? '#dc2626'
+                  : isCorrectFlash
+                    ? '#059669'
+                    : isAimed
+                      ? mode === 'estudio'
+                        ? '#0284c7'
+                        : '#dc2626'
+                      : isFound
+                        ? '#0284c7'
+                        : '#0f172a';
 
               const nodeFill = isAmberFlash
                 ? '#f59e0b'
                 : isWrong
-                  ? '#7f1d1d'
-                  : isCorrectFlash || (isAimed && mode === 'estudio')
-                    ? '#2dd4bf'
+                  ? '#dc2626'
+                  : isCorrectFlash
+                    ? '#059669'
                     : isAimed
-                      ? '#f59e0b'
+                      ? mode === 'estudio'
+                        ? '#0284c7'
+                        : '#dc2626'
                       : isFound
-                        ? '#134e4a'
-                        : '#0f172a';
+                        ? '#e0f2fe'
+                        : '#ffffff';
 
               const labelTextColor =
-                isAmberFlash || isCorrectFlash || isAimed
-                  ? '#0f172a'
+                isAmberFlash || isWrong || isCorrectFlash || isAimed
+                  ? '#ffffff'
                   : isFound
-                    ? '#5eead4'
-                    : '#f8fafc';
+                    ? '#0369a1'
+                    : '#0f172a';
 
               const ringR = 27 * uiScale;
               const ringCirc = 2 * Math.PI * ringR;
@@ -694,7 +713,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                       cy={cy}
                       r={27 * uiScale}
                       fill="none"
-                      stroke={mode === 'estudio' ? '#2dd4bf' : '#f59e0b'}
+                      stroke={mode === 'estudio' ? '#0284c7' : '#dc2626'}
                       strokeWidth={2.2 * uiScale}
                       className="animate-aim-pulse"
                     />
@@ -708,8 +727,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                         cy={cy}
                         r={ringR}
                         fill="none"
-                        stroke="#0f172a"
-                        strokeOpacity="0.8"
+                        stroke="#e2e8f0"
                         strokeWidth={5 * uiScale}
                       />
                       <circle
@@ -717,7 +735,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                         cy={cy}
                         r={ringR}
                         fill="none"
-                        stroke="#2dd4bf"
+                        stroke={mode === 'estudio' ? '#0284c7' : '#dc2626'}
                         strokeWidth={4 * uiScale}
                         strokeLinecap="round"
                         strokeDasharray={ringCirc}
@@ -727,7 +745,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                     </g>
                   )}
 
-                  {/* Outer blueprint reticle ring */}
+                  {/* Outer CAD reticle ring */}
                   <circle
                     cx={cx}
                     cy={cy}
@@ -740,14 +758,14 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                       isAmberFlash || isAimed || isCorrectFlash
                         ? 0.95
                         : isFound
-                          ? 0.65
-                          : 0.5
+                          ? 0.78
+                          : 0.55
                     }
                     className={
                       isAmberFlash
                         ? 'animate-amber-flash'
                         : isCorrectFlash
-                          ? 'animate-teal-pop'
+                          ? 'animate-cad-pop'
                           : 'transition-opacity duration-150 group-hover:opacity-100'
                     }
                   />
@@ -755,7 +773,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                   {/* Architectural crosshair ticks */}
                   <g
                     stroke={nodeStroke}
-                    strokeWidth={1.4 * uiScale}
+                    strokeWidth={1.3 * uiScale}
                     opacity={isAimed || isAmberFlash ? 0.95 : 0.6}
                   >
                     <line x1={cx - 24 * uiScale} y1={cy} x2={cx - 16 * uiScale} y2={cy} />
@@ -780,7 +798,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                     <path
                       d={`M ${cx - 5 * uiScale} ${cy} L ${cx - 1.5 * uiScale} ${cy + 3.8 * uiScale} L ${cx + 5.5 * uiScale} ${cy - 4.2 * uiScale}`}
                       fill="none"
-                      stroke={isCorrectFlash ? '#0f172a' : '#2dd4bf'}
+                      stroke={isCorrectFlash ? '#ffffff' : '#0284c7'}
                       strokeWidth={2.4 * uiScale}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -802,11 +820,9 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                       cy={cy}
                       r={3.8 * uiScale}
                       fill={
-                        isAmberFlash || isCorrectFlash
-                          ? '#0f172a'
-                          : isWrong
-                            ? '#fecaca'
-                            : '#f59e0b'
+                        isAmberFlash || isCorrectFlash || isWrong
+                          ? '#ffffff'
+                          : '#dc2626'
                       }
                     />
                   )}
@@ -818,7 +834,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                       cy={cy - 12 * uiScale}
                       r={4 * uiScale}
                       fill="#f59e0b"
-                      stroke="#0f172a"
+                      stroke="#ffffff"
                       strokeWidth={1.5 * uiScale}
                     />
                   )}
@@ -827,7 +843,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
             })}
           </g>
 
-          {/* Floating Aim / Preview Pointer Tag (Non-spoiler in Quiz/Timed, Name in Study) */}
+          {/* Floating Aim / Preview Pointer Tag */}
           {aimedHotspot && aimedCoords && !feedback && (
             (() => {
               const label =
@@ -855,10 +871,9 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                     y={-tagH / 2}
                     width={estWidth}
                     height={tagH}
-                    rx={5 * uiScale}
+                    rx={4 * uiScale}
                     fill="#0f172a"
-                    fillOpacity="0.94"
-                    stroke={mode === 'estudio' ? '#2dd4bf' : '#f59e0b'}
+                    stroke={mode === 'estudio' ? '#0284c7' : '#dc2626'}
                     strokeWidth={1.6 * uiScale}
                   />
                   <text
@@ -867,7 +882,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                     textAnchor="middle"
                     className="font-mono-tech font-bold"
                     fontSize={11.5 * uiScale}
-                    fill={mode === 'estudio' ? '#5eead4' : '#fbbf24'}
+                    fill="#ffffff"
                   >
                     {label}
                   </text>
@@ -880,7 +895,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
           {feedback && feedbackCoords && (
             <g
               key={feedback.nonce}
-              className="pointer-events-none animate-teal-pop"
+              className="pointer-events-none animate-cad-pop"
               transform={`translate(${feedbackCoords.cx}, ${Math.max(48, feedbackCoords.cy - 36 * uiScale)})`}
             >
               <rect
@@ -889,9 +904,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                 width={80 * uiScale}
                 height={25 * uiScale}
                 rx={4 * uiScale}
-                fill={feedback.type === 'correct' ? '#0f172a' : '#451a03'}
-                stroke={feedback.type === 'correct' ? '#2dd4bf' : '#f59e0b'}
-                strokeWidth={1.6 * uiScale}
+                fill={feedback.type === 'correct' ? '#059669' : '#dc2626'}
               />
               <text
                 x="0"
@@ -899,7 +912,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                 textAnchor="middle"
                 className="font-mono-tech font-bold"
                 fontSize={12 * uiScale}
-                fill={feedback.type === 'correct' ? '#2dd4bf' : '#fbbf24'}
+                fill="#ffffff"
               >
                 {feedback.type === 'correct'
                   ? `+${feedback.pointsDelta ?? 100}`
@@ -912,12 +925,12 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
         </svg>
       </div>
 
-      {/* Compact Floating Zoom Controls (Bottom-Right Corner) */}
+      {/* Compact Floating Zoom Controls (CAD Paper Style) */}
       <div
         onPointerDown={(e) => e.stopPropagation()}
         onWheel={(e) => e.stopPropagation()}
         aria-label="Controles de zoom del plano"
-        className="absolute bottom-2.5 right-2.5 sm:bottom-4 sm:right-4 z-10 flex items-center gap-1 rounded-lg border border-slate-700/90 bg-[#0f172a]/92 p-1 shadow-lg backdrop-blur-xs"
+        className="absolute bottom-2.5 right-2.5 sm:bottom-4 sm:right-4 z-10 flex items-center gap-0.5 rounded-md border border-[#cbd5e1] bg-white/95 p-1 shadow-md backdrop-blur-xs"
       >
         <button
           type="button"
@@ -925,14 +938,14 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
           disabled={transform.scale <= MIN_ZOOM + 0.01}
           aria-label="Alejar plano"
           title="Alejar"
-          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 hover:text-white disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.96] transition"
+          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.96] transition"
         >
           <Minus className="w-4 h-4" aria-hidden="true" />
         </button>
 
         <span
           aria-live="polite"
-          className="font-mono-tech text-[11px] font-bold text-slate-300 px-1.5 min-w-[38px] text-center select-none"
+          className="font-mono-tech text-[11px] font-bold text-[#0f172a] px-1.5 min-w-[38px] text-center select-none"
         >
           {transform.scale.toFixed(1)}×
         </span>
@@ -943,7 +956,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
           disabled={transform.scale >= MAX_ZOOM - 0.01}
           aria-label="Acercar plano"
           title="Acercar"
-          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-slate-200 hover:bg-slate-800 hover:text-white disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.96] transition"
+          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.96] transition"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -954,7 +967,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
           disabled={!isZoomed}
           aria-label="Restablecer zoom y encuadre"
           title="Ajustar a pantalla"
-          className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md border-l border-slate-800 text-amber-400 hover:bg-slate-800 hover:text-amber-300 disabled:text-slate-600 disabled:hover:bg-transparent active:scale-[0.96] transition"
+          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded border-l border-[#e2e8f0] text-[#0284c7] hover:bg-[#f1f5f9] disabled:text-[#cbd5e1] disabled:hover:bg-transparent active:scale-[0.96] transition"
         >
           <Maximize2 className="w-4 h-4" aria-hidden="true" />
         </button>
