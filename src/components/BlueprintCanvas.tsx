@@ -29,6 +29,8 @@ interface BlueprintCanvasProps {
   feedback: CanvasFeedback | null;
   missedCounts: Record<string, number>;
   disabled?: boolean;
+  pointWord?: string;
+  wrongLabel?: string;
   onPreviewHotspot: (hotspot: BlueprintHotspot) => void;
   onConfirmHotspot: (hotspot: BlueprintHotspot) => void;
 }
@@ -61,6 +63,8 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
   feedback,
   missedCounts,
   disabled = false,
+  pointWord = 'Punto',
+  wrongLabel = 'ERROR',
   onPreviewHotspot,
   onConfirmHotspot,
 }) => {
@@ -426,11 +430,11 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                 strokeOpacity="0.9"
               />
             </pattern>
-            <filter id="cad-cyan-glow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="0" stdDeviation="3.5" floodColor="#0284c7" floodOpacity="0.45" />
+            <filter id="cad-teal-glow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="0" stdDeviation="4" floodColor="#14b8a6" floodOpacity="0.6" />
             </filter>
-            <filter id="cad-red-glow" x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="0" stdDeviation="3.5" floodColor="#dc2626" floodOpacity="0.45" />
+            <filter id="cad-green-glow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="0" stdDeviation="3.5" floodColor="#16a34a" floodOpacity="0.45" />
             </filter>
             <filter id="cad-amber-glow" x="-20%" y="-20%" width="140%" height="140%">
               <feDropShadow dx="0" dy="0" stdDeviation="4.5" floodColor="#f59e0b" floodOpacity="0.65" />
@@ -560,7 +564,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
             ))}
           </g>
 
-          {/* Highlight Geometry Layer (Aimed Redline/Cyan, Found Cyan, Correct Emerald, Target Amber Flash) */}
+          {/* Highlight Geometry Layer (Aimed Teal, Found/Correct Green, Target Amber Flash, Wrong Red) */}
           <g aria-hidden="true">
             {level.hotspots.map((hotspot) => {
               const isAimed = aimedId === hotspot.id;
@@ -575,15 +579,17 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                 ? '#f59e0b'
                 : isWrong
                   ? '#dc2626'
-                  : isCorrectFlash
-                    ? '#059669'
-                    : isAimed
-                      ? mode === 'estudio'
-                        ? '#0284c7'
-                        : '#dc2626'
-                      : '#0284c7';
+                  : isCorrectFlash || (isFound && !isAimed)
+                    ? '#16a34a'
+                    : '#0d9488';
 
-              const fillColor = strokeColor;
+              const fillColor = isAmberFlash
+                ? '#f59e0b'
+                : isWrong
+                  ? '#dc2626'
+                  : isCorrectFlash || (isFound && !isAimed)
+                    ? '#16a34a'
+                    : '#14b8a6';
 
               const fillAlpha =
                 isAimed || isCorrectFlash || isAmberFlash
@@ -599,10 +605,10 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                   filter={
                     isAmberFlash
                       ? 'url(#cad-amber-glow)'
-                      : isAimed && mode !== 'estudio'
-                        ? 'url(#cad-red-glow)'
-                        : isAimed || isCorrectFlash
-                          ? 'url(#cad-cyan-glow)'
+                      : isCorrectFlash
+                        ? 'url(#cad-green-glow)'
+                        : isAimed
+                          ? 'url(#cad-teal-glow)'
                           : undefined
                   }
                 >
@@ -643,13 +649,11 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                 : isWrong
                   ? '#dc2626'
                   : isCorrectFlash
-                    ? '#059669'
+                    ? '#16a34a'
                     : isAimed
-                      ? mode === 'estudio'
-                        ? '#0284c7'
-                        : '#dc2626'
+                      ? '#0d9488'
                       : isFound
-                        ? '#0284c7'
+                        ? '#16a34a'
                         : '#0f172a';
 
               const nodeFill = isAmberFlash
@@ -657,20 +661,18 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                 : isWrong
                   ? '#dc2626'
                   : isCorrectFlash
-                    ? '#059669'
+                    ? '#16a34a'
                     : isAimed
-                      ? mode === 'estudio'
-                        ? '#0284c7'
-                        : '#dc2626'
+                      ? '#0d9488'
                       : isFound
-                        ? '#e0f2fe'
+                        ? '#dcfce7'
                         : '#ffffff';
 
               const labelTextColor =
                 isAmberFlash || isWrong || isCorrectFlash || isAimed
                   ? '#ffffff'
                   : isFound
-                    ? '#0369a1'
+                    ? '#15803d'
                     : '#0f172a';
 
               const ringR = 27 * uiScale;
@@ -685,7 +687,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                   aria-label={
                     mode === 'estudio'
                       ? `${formatCallout(hotspot, region)} (${hotspot.english})`
-                      : `Punto ${hotspot.code}`
+                      : `${pointWord} ${hotspot.code}`
                   }
                   onPointerDown={(e) => handleHotspotPointerDown(e, hotspot)}
                   onKeyDown={(e) => handleHotspotKeyDown(e, hotspot)}
@@ -706,20 +708,20 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                   {/* Generous thumb-friendly circular touch target */}
                   <circle cx={cx} cy={cy} r={hitR} fill="transparent" />
 
-                  {/* Pulsing Preview / Aim Ring */}
+                  {/* Pulsing Preview / Aim Ring (Teal) */}
                   {isAimed && !isHolding && (
                     <circle
                       cx={cx}
                       cy={cy}
                       r={27 * uiScale}
                       fill="none"
-                      stroke={mode === 'estudio' ? '#0284c7' : '#dc2626'}
-                      strokeWidth={2.2 * uiScale}
+                      stroke="#14b8a6"
+                      strokeWidth={2.4 * uiScale}
                       className="animate-aim-pulse"
                     />
                   )}
 
-                  {/* 600ms Press-and-Hold Radial Progress Ring */}
+                  {/* 600ms Press-and-Hold Radial Progress Ring (Teal) */}
                   {isHolding && (
                     <g aria-hidden="true">
                       <circle
@@ -735,7 +737,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                         cy={cy}
                         r={ringR}
                         fill="none"
-                        stroke={mode === 'estudio' ? '#0284c7' : '#dc2626'}
+                        stroke="#0d9488"
                         strokeWidth={4 * uiScale}
                         strokeLinecap="round"
                         strokeDasharray={ringCirc}
@@ -798,7 +800,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                     <path
                       d={`M ${cx - 5 * uiScale} ${cy} L ${cx - 1.5 * uiScale} ${cy + 3.8 * uiScale} L ${cx + 5.5 * uiScale} ${cy - 4.2 * uiScale}`}
                       fill="none"
-                      stroke={isCorrectFlash ? '#ffffff' : '#0284c7'}
+                      stroke={isCorrectFlash ? '#ffffff' : '#16a34a'}
                       strokeWidth={2.4 * uiScale}
                       strokeLinecap="round"
                       strokeLinejoin="round"
@@ -822,7 +824,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                       fill={
                         isAmberFlash || isCorrectFlash || isWrong
                           ? '#ffffff'
-                          : '#dc2626'
+                          : '#0f172a'
                       }
                     />
                   )}
@@ -843,13 +845,13 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
             })}
           </g>
 
-          {/* Floating Aim / Preview Pointer Tag */}
+          {/* Floating Aim / Preview Pointer Tag (Teal) */}
           {aimedHotspot && aimedCoords && !feedback && (
             (() => {
               const label =
                 mode === 'estudio'
                   ? formatCallout(aimedHotspot, region)
-                  : `Punto ${aimedHotspot.code}`;
+                  : `${pointWord} ${aimedHotspot.code}`;
               const estWidth = Math.max(88, label.length * 7.8 + 24) * uiScale;
               const tagH = 26 * uiScale;
               const placeBelow = aimedCoords.cy < 95;
@@ -873,8 +875,8 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                     height={tagH}
                     rx={4 * uiScale}
                     fill="#0f172a"
-                    stroke={mode === 'estudio' ? '#0284c7' : '#dc2626'}
-                    strokeWidth={1.6 * uiScale}
+                    stroke="#0d9488"
+                    strokeWidth={1.8 * uiScale}
                   />
                   <text
                     x="0"
@@ -904,7 +906,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                 width={80 * uiScale}
                 height={25 * uiScale}
                 rx={4 * uiScale}
-                fill={feedback.type === 'correct' ? '#059669' : '#dc2626'}
+                fill={feedback.type === 'correct' ? '#16a34a' : '#dc2626'}
               />
               <text
                 x="0"
@@ -918,7 +920,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                   ? `+${feedback.pointsDelta ?? 100}`
                   : feedback.timeDelta
                     ? `${feedback.timeDelta}s`
-                    : 'ERROR'}
+                    : wrongLabel}
               </text>
             </g>
           )}

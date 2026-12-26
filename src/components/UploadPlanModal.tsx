@@ -653,7 +653,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                           onPointerDown={(e) => startCropDrag(e, h.key)}
                           className={`absolute ${h.pos} w-7 h-7 flex items-center justify-center`}
                         >
-                          <span className="w-3.5 h-3.5 rounded-[2px] bg-white border-2 border-[#dc2626] shadow-xs" />
+                          <span className="w-3.5 h-3.5 rounded-[2px] bg-white border-2 border-[#0d9488] shadow-xs" />
                         </div>
                       ))}
                     </div>
@@ -662,7 +662,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
               </div>
 
               <p className="text-[11px] text-[#64748b] font-mono-tech">
-                Arrastra las esquinas rojas sobre un solo detalle para obtener máscaras más precisas.
+                Drag the teal corners over a single detail for cleaner auto-masks.
               </p>
             </div>
           )}

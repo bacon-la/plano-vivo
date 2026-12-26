@@ -26,6 +26,7 @@ import {
   type DefinitionLang,
   type GameMode,
   type LevelId,
+  type ProficiencyLevel,
   type RegionCode,
 } from './data/blueprints';
 import { BlueprintCanvas, type CanvasFeedback } from './components/BlueprintCanvas';
@@ -44,6 +45,7 @@ import {
   type CustomPlanCallout,
   type CustomPlanDeck,
 } from './utils/customPlansDb';
+import { getUiCopy } from './utils/i18n';
 import { playCompleteSound, playCorrectSound, playTapSound, playWrongSound } from './utils/sound';
 import { speakSpanish, stopSpeaking } from './utils/speech';
 import {
@@ -59,20 +61,13 @@ import {
 } from './utils/storage';
 
 const RAPIDO_DURATION_SEC = 60;
-const IDENTIFICAR_MAX_LIVES = 3;
+const MAX_LIVES = 5;
 
 type ActiveSource =
   | { kind: 'builtin'; levelId: LevelId }
   | { kind: 'custom'; planId: string };
 
 type ActiveVocabItem = BlueprintHotspot | CustomPlanCallout;
-
-const LEVEL_TAB_LABELS: Record<LevelId, string> = {
-  'estructura-techo': 'Techo',
-  plomeria: 'Plomería',
-  electricidad: 'Eléctrico',
-  'cuarto-mecanico': 'MEP',
-};
 
 function streakMultiplier(streak: number): number {
   if (streak >= 8) return 3;
@@ -96,6 +91,12 @@ export default function App() {
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [hasApiKey, setHasApiKey] = useState<boolean>(() => hasStoredApiKey());
   const myPlansDropdownRef = useRef<HTMLDivElement | null>(null);
+
+  const region = progress.region;
+  const definitionLang = progress.definitionLang;
+  const proficiency = progress.proficiency;
+  const audioEnabled = progress.voiceEnabled;
+  const copy = useMemo(() => getUiCopy(proficiency), [proficiency]);
 
   useEffect(() => {
     let active = true;
@@ -150,10 +151,6 @@ export default function App() {
     [isCustomActive, activeCustomPlan, builtInLevel]
   );
 
-  const region = progress.region;
-  const definitionLang = progress.definitionLang;
-  const audioEnabled = progress.voiceEnabled;
-
   // Game round state
   const [queue, setQueue] = useState<ActiveVocabItem[]>(() =>
     buildPrioritizedQueue(getLevelById('estructura-techo').hotspots, loadProgress().missedTerms)
@@ -168,7 +165,7 @@ export default function App() {
   const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
-  const [lives, setLives] = useState(IDENTIFICAR_MAX_LIVES);
+  const [lives, setLives] = useState(MAX_LIVES);
   const [foundIds, setFoundIds] = useState<Set<string>>(() => new Set());
   const [correctCount, setCorrectCount] = useState(0);
   const [totalAttempts, setTotalAttempts] = useState(0);
@@ -180,7 +177,7 @@ export default function App() {
   // Two-step preview / aim state
   const [aimedId, setAimedId] = useState<string | null>(null);
 
-  // Modal states: Full Flashcard Modal + Dedicated Definition Card Modal
+  // Modal states
   const [flashcardItemId, setFlashcardItemId] = useState<string | null>(null);
   const [definitionItemId, setDefinitionItemId] = useState<string | null>(null);
   const [lastAnsweredId, setLastAnsweredId] = useState<string | null>(null);
@@ -251,7 +248,7 @@ export default function App() {
       setScore(0);
       setStreak(0);
       setBestStreak(0);
-      setLives(IDENTIFICAR_MAX_LIVES);
+      setLives(MAX_LIVES);
       setFoundIds(new Set());
       setCorrectCount(0);
       setTotalAttempts(0);
@@ -303,7 +300,22 @@ export default function App() {
     };
   }, [clearFeedbackTimers]);
 
-  // Rápido 60-second countdown timer (built-in levels only; pauses cleanly on modals)
+  // Finish round helper (used for Identificar completion, Timed 0s, or 0 hearts Game Over)
+  const finishRound = useCallback(
+    (roundMode: Exclude<GameMode, 'estudio'>, finalScore: number) => {
+      setRapidoRunning(false);
+      setAimedId(null);
+      setDefinitionItemId(null);
+      setRoundEnded(true);
+      const result = updateHighScore(progressRef.current, activeSheetId, roundMode, finalScore);
+      setProgress(result.progress);
+      setIsNewHigh(result.isNewHigh);
+      if (progressRef.current.sfxEnabled) playCompleteSound();
+    },
+    [activeSheetId]
+  );
+
+  // Rápido 60-second countdown timer
   useEffect(() => {
     if (
       isCustomActive ||
@@ -341,16 +353,9 @@ export default function App() {
   // Finish Rápido sprint when timer reaches 0
   useEffect(() => {
     if (!isCustomActive && mode === 'rapido' && rapidoRunning && timeLeft <= 0 && !roundEnded) {
-      setRapidoRunning(false);
-      setAimedId(null);
-      setDefinitionItemId(null);
-      setRoundEnded(true);
-      const result = updateHighScore(progressRef.current, activeSheetId, 'rapido', score);
-      setProgress(result.progress);
-      setIsNewHigh(result.isNewHigh);
-      if (progressRef.current.sfxEnabled) playCompleteSound();
+      finishRound('rapido', score);
     }
-  }, [isCustomActive, mode, rapidoRunning, timeLeft, roundEnded, activeSheetId, score]);
+  }, [isCustomActive, mode, rapidoRunning, timeLeft, roundEnded, score, finishRound]);
 
   const handleSelectBuiltInLevel = (nextId: LevelId) => {
     setShowMyPlansMenu(false);
@@ -414,21 +419,13 @@ export default function App() {
     resetRoundWithItems(activeItems, nextMode, nextMode === 'identificar');
   };
 
-  const handleSelectRegion = (nextRegion: RegionCode) => {
-    const updated: PersistedProgress = { ...progress, region: nextRegion };
-    setProgress(updated);
-    saveProgress(updated);
-
-    if (flashcardItem) {
-      if (updated.voiceEnabled) speakSpanish(flashcardItem.variants[nextRegion].spoken, nextRegion);
-    } else if (definitionItem) {
-      if (updated.voiceEnabled) speakSpanish(definitionItem.variants[nextRegion].spoken, nextRegion);
-    } else if (mode === 'estudio' && aimedItem) {
-      if (updated.voiceEnabled) speakSpanish(aimedItem.variants[nextRegion].spoken, nextRegion);
-    } else if (activeTarget && !roundEnded && (mode === 'identificar' || rapidoRunning)) {
-      if (updated.voiceEnabled) speakSpanish(activeTarget.variants[nextRegion].spoken, nextRegion);
-    }
-  };
+  const handleSelectRegion = useCallback((nextRegion: RegionCode) => {
+    setProgress((prev) => {
+      const updated: PersistedProgress = { ...prev, region: nextRegion };
+      saveProgress(updated);
+      return updated;
+    });
+  }, []);
 
   const handleChangeDefinitionLang = useCallback((nextLang: DefinitionLang) => {
     setProgress((prev) => {
@@ -439,9 +436,18 @@ export default function App() {
     });
   }, []);
 
-  const handleToggleDefinitionLang = () => {
-    handleChangeDefinitionLang(definitionLang === 'es' ? 'en' : 'es');
-  };
+  const handleChangeProficiency = useCallback((nextProficiency: ProficiencyLevel) => {
+    setProgress((prev) => {
+      const nextDefLang: DefinitionLang = nextProficiency === 'beginner' ? 'en' : 'es';
+      const updated: PersistedProgress = {
+        ...prev,
+        proficiency: nextProficiency,
+        definitionLang: nextDefLang,
+      };
+      saveProgress(updated);
+      return updated;
+    });
+  }, []);
 
   const handleToggleAudio = () => {
     const nextEnabled = !progress.voiceEnabled;
@@ -464,20 +470,7 @@ export default function App() {
     speakIfEnabled(first.variants[region].spoken);
   };
 
-  const finishIdentificarRound = useCallback(
-    (finalScore: number) => {
-      setAimedId(null);
-      setDefinitionItemId(null);
-      setRoundEnded(true);
-      const result = updateHighScore(progressRef.current, activeSheetId, 'identificar', finalScore);
-      setProgress(result.progress);
-      setIsNewHigh(result.isNewHigh);
-      if (progressRef.current.sfxEnabled) playCompleteSound();
-    },
-    [activeSheetId]
-  );
-
-  // STEP 1 (Preview / Aim): Highlight cleanly without submitting
+  // STEP 1 (Preview / Aim): Highlight cleanly in Teal without submitting
   const handlePreviewItem = useCallback(
     (item: ActiveVocabItem) => {
       if (mode === 'estudio') {
@@ -496,7 +489,7 @@ export default function App() {
     [mode, roundEnded, rapidoRunning, speakIfEnabled]
   );
 
-  // STEP 2 (Confirm / Lock In): Triggered by 600ms hold OR tapping "Confirmar" / "Ver ficha"
+  // STEP 2 (Confirm / Lock In): 600ms hold OR tapping Confirm
   const handleConfirmItem = useCallback(
     (item: ActiveVocabItem) => {
       if (mode === 'estudio') {
@@ -540,7 +533,7 @@ export default function App() {
         });
         setBannerStatus({
           kind: 'correct',
-          text: `Correcto · +${pts} pts · ${activeTarget.english}`,
+          text: `${copy.prompt.correctPrefix} · +${pts} pts · ${activeTarget.english}`,
         });
 
         if (progressRef.current.sfxEnabled) playCorrectSound(nextStreak);
@@ -554,7 +547,7 @@ export default function App() {
           if (nextIdx >= queue.length) {
             scheduleTimeout(() => {
               setLastCorrectId(null);
-              finishIdentificarRound(nextScore);
+              finishRound('identificar', nextScore);
             }, 520);
           } else {
             const nextTerm = queue[nextIdx];
@@ -579,6 +572,9 @@ export default function App() {
           }, 420);
         }
       } else {
+        // Confirmed wrong answer: deduct 1 heart in BOTH Quiz (Identificar) and Timed (Rápido)
+        const nextLives = Math.max(0, lives - 1);
+        setLives(nextLives);
         setStreak(0);
         setProgress((prev) => recordMiss(prev, activeTarget.id));
         setMissedIdsInRound((prev) => {
@@ -605,17 +601,21 @@ export default function App() {
           });
           setBannerStatus({
             kind: 'wrong',
-            text: `−2s · Eso es ${tappedLabel} — Mira ${targetLabel} en ámbar`,
+            text: copy.prompt.wrongTapTimed(tappedLabel, targetLabel),
           });
 
-          scheduleTimeout(() => {
-            setWrongTapId(null);
-            setFlashTargetId(null);
-            setCanvasFeedback(null);
-          }, 1050);
+          if (nextLives <= 0) {
+            scheduleTimeout(() => {
+              finishRound('rapido', score);
+            }, 900);
+          } else {
+            scheduleTimeout(() => {
+              setWrongTapId(null);
+              setFlashTargetId(null);
+              setCanvasFeedback(null);
+            }, 1050);
+          }
         } else {
-          const nextLives = lives - 1;
-          setLives(nextLives);
           setCanvasFeedback({
             type: 'wrong',
             tappedId: item.id,
@@ -624,13 +624,13 @@ export default function App() {
           });
           setBannerStatus({
             kind: 'wrong',
-            text: `Eso es ${tappedLabel} — ${targetLabel} destella en ámbar`,
+            text: copy.prompt.wrongTapBuiltIn(tappedLabel, targetLabel),
           });
 
           if (nextLives <= 0) {
             scheduleTimeout(() => {
-              finishIdentificarRound(score);
-            }, 950);
+              finishRound('identificar', score);
+            }, 900);
           } else {
             scheduleTimeout(() => {
               setWrongTapId(null);
@@ -654,8 +654,9 @@ export default function App() {
       activeItems,
       region,
       lives,
+      copy,
       scheduleTimeout,
-      finishIdentificarRound,
+      finishRound,
       speakIfEnabled,
     ]
   );
@@ -715,13 +716,13 @@ export default function App() {
 
   const availableModes: Array<{ id: GameMode; label: string }> = isCustomActive
     ? [
-        { id: 'identificar', label: 'Señala el detalle' },
-        { id: 'estudio', label: 'Estudio' },
+        { id: 'identificar', label: copy.modes.customFind },
+        { id: 'estudio', label: copy.modes.estudio },
       ]
     : [
-        { id: 'identificar', label: 'Identificar' },
-        { id: 'rapido', label: 'Rápido' },
-        { id: 'estudio', label: 'Estudio' },
+        { id: 'identificar', label: copy.modes.identificar },
+        { id: 'rapido', label: copy.modes.rapido },
+        { id: 'estudio', label: copy.modes.estudio },
       ];
 
   const customModeSafe: 'identificar' | 'estudio' =
@@ -732,21 +733,21 @@ export default function App() {
       <OfflineIndicator />
 
       {/* ================================================================= */}
-      {/* ARCHITECTURAL TITLE-BLOCK HEADER (BLACK-ON-WHITE CAD)             */}
+      {/* DECLUTTERED ARCHITECTURAL TITLE-BLOCK HEADER                      */}
       {/* ================================================================= */}
       <header className="w-full border-b border-[#cbd5e1] bg-white shrink-0 z-30">
         <div className="mx-auto max-w-7xl px-2.5 sm:px-5 h-12 sm:h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 lg:gap-4 min-w-0">
-            {/* Wordmark */}
+            {/* Wordmark (Neutral Teal accent — no red in neutral chrome) */}
             <div className="flex items-baseline gap-1.5 shrink-0">
               <span className="font-mono-tech text-base sm:text-lg font-bold tracking-tight text-[#0f172a] whitespace-nowrap">
-                Plano<span className="text-[#dc2626]">Vivo</span>
+                Plano<span className="text-[#0d9488]">Vivo</span>
               </span>
             </div>
 
             {/* Desktop Architectural Sheet Tabs */}
             <nav
-              aria-label="Hojas de plano"
+              aria-label="Blueprint sheets"
               className="hidden lg:flex items-center gap-1 rounded-md bg-[#f8fafc] p-0.5 border border-[#cbd5e1]"
             >
               {BLUEPRINT_LEVELS.map((lvl) => {
@@ -757,6 +758,7 @@ export default function App() {
                     key={lvl.id}
                     type="button"
                     onClick={() => handleSelectBuiltInLevel(lvl.id)}
+                    title={`${lvl.sheetNumber} · ${lvl.title} — ${lvl.subtitle}`}
                     className={`min-h-[32px] px-2.5 rounded text-xs font-medium transition whitespace-nowrap shrink-0 ${
                       active
                         ? 'bg-[#0f172a] text-white font-semibold'
@@ -764,7 +766,7 @@ export default function App() {
                     }`}
                   >
                     <span className="font-mono-tech mr-1 opacity-80">{lvl.sheetNumber}</span>
-                    {LEVEL_TAB_LABELS[lvl.id]}
+                    {copy.levelTabLabels[lvl.id]}
                   </button>
                 );
               })}
@@ -777,12 +779,12 @@ export default function App() {
                   aria-expanded={showMyPlansMenu}
                   className={`min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded text-xs font-medium transition whitespace-nowrap shrink-0 ${
                     isCustomActive
-                      ? 'bg-[#0284c7] text-white font-semibold'
+                      ? 'bg-[#0d9488] text-white font-semibold'
                       : 'text-[#334155] hover:text-[#0f172a] hover:bg-white'
                   }`}
                 >
                   <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Mis Planos</span>
+                  <span>{copy.nav.myPlans}</span>
                   {customPlans.length > 0 && (
                     <span className="font-mono-tech text-[11px] opacity-85">
                       ({customPlans.length})
@@ -795,7 +797,7 @@ export default function App() {
                   <div className="absolute left-0 top-full mt-1.5 w-80 rounded-md border border-[#cbd5e1] bg-white shadow-xl z-40 overflow-hidden">
                     <div className="px-3 py-2 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between">
                       <span className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#334155]">
-                        Planos guardados offline
+                        {copy.nav.savedOfflineTitle}
                       </span>
                       <button
                         type="button"
@@ -803,18 +805,15 @@ export default function App() {
                           setShowMyPlansMenu(false);
                           setShowUploadModal(true);
                         }}
-                        className="font-mono-tech text-[11px] font-bold text-[#0284c7] hover:underline"
+                        className="font-mono-tech text-[11px] font-bold text-[#0d9488] hover:underline"
                       >
-                        + Subir nuevo
+                        {copy.nav.uploadNew}
                       </button>
                     </div>
                     {customPlans.length === 0 ? (
                       <div className="p-4 text-xs text-[#64748b] space-y-2">
-                        <p>Aún no has subido planos propios.</p>
-                        <p>
-                          Usa <strong className="text-[#0f172a]">+ Subir Plano</strong> para
-                          convertir cualquier PDF o detalle en un nivel interactivo offline.
-                        </p>
+                        <p>{copy.nav.noCustomPlansLine1}</p>
+                        <p>{copy.nav.noCustomPlansLine2}</p>
                       </div>
                     ) : (
                       <ul className="max-h-72 overflow-y-auto divide-y divide-[#e2e8f0]">
@@ -825,7 +824,7 @@ export default function App() {
                             <li
                               key={plan.id}
                               className={`flex items-center justify-between gap-2 px-3 py-2 ${
-                                selected ? 'bg-[#f0f9ff]' : 'hover:bg-[#f8fafc]'
+                                selected ? 'bg-[#f0fdfa]' : 'hover:bg-[#f8fafc]'
                               }`}
                             >
                               <button
@@ -838,14 +837,16 @@ export default function App() {
                                 </p>
                                 <p className="text-[11px] text-[#64748b] truncate">
                                   {plan.trade} · {plan.callouts.length}{' '}
-                                  {plan.callouts.length === 1 ? 'etiqueta' : 'etiquetas'}
+                                  {plan.callouts.length === 1
+                                    ? copy.nav.labelUnitSingular
+                                    : copy.nav.labelUnitPlural}
                                 </p>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteCustomPlan(plan.id)}
-                                aria-label={`Eliminar plano ${plan.title}`}
-                                title="Eliminar plano"
+                                aria-label={`Delete ${plan.title}`}
+                                title="Delete plan"
                                 className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded text-[#64748b] hover:bg-[#fef2f2] hover:text-[#dc2626] transition shrink-0"
                               >
                                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
@@ -866,89 +867,39 @@ export default function App() {
                   setShowMyPlansMenu(false);
                   setShowUploadModal(true);
                 }}
-                className="min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border border-[#0284c7] bg-[#e0f2fe] text-[#0369a1] text-xs font-semibold hover:bg-[#bae6fd] transition whitespace-nowrap shrink-0"
+                className="min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-xs font-semibold hover:bg-[#ccfbf1] transition whitespace-nowrap shrink-0"
               >
                 <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                <span>Subir Plano</span>
+                <span>{copy.nav.uploadPlan}</span>
               </button>
             </nav>
           </div>
 
-          {/* Right Controls: Def ES/EN + Regional Toggle + Audio + Settings + PWA */}
-          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
-            {/* Easy Mode Definition Language Toggle */}
-            <button
-              type="button"
-              onClick={handleToggleDefinitionLang}
-              aria-pressed={definitionLang === 'en'}
-              title={
-                definitionLang === 'es'
-                  ? 'Definiciones en Español — Toca para activar Modo Fácil (EN)'
-                  : 'Modo Fácil activo: Definiciones en Inglés — Toca para volver a ES'
-              }
-              className={`min-h-[34px] px-2 rounded-md border font-mono-tech text-[11px] font-bold transition whitespace-nowrap shrink-0 ${
-                definitionLang === 'en'
-                  ? 'border-[#f59e0b] bg-[#fef3c7] text-[#92400e]'
-                  : 'border-[#cbd5e1] bg-[#f8fafc] text-[#0369a1] hover:border-[#0284c7]'
-              }`}
-            >
-              Def: {definitionLang.toUpperCase()}
-            </button>
-
-            {/* Regional Dialect Toggle */}
-            <div
-              role="group"
-              aria-label="Variante regional de español"
-              className="flex items-center rounded-md bg-[#f8fafc] p-0.5 border border-[#cbd5e1]"
-            >
-              {(['obra', 'formal', 'espana'] as RegionCode[]).map((code) => {
-                const active = region === code;
-                return (
-                  <button
-                    key={code}
-                    type="button"
-                    onClick={() => handleSelectRegion(code)}
-                    title={REGION_META[code].description}
-                    className={`min-h-[30px] px-1.5 sm:px-2 rounded text-[11px] font-medium transition whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-[#0f172a] text-white font-semibold'
-                        : 'text-[#475569] hover:text-[#0f172a]'
-                    }`}
-                  >
-                    {REGION_META[code].shortLabel}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Audio Toggle */}
+          {/* Essential Right Controls ONLY: Audio + Settings (⚙️) + PWA Install */}
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={handleToggleAudio}
-              aria-label={audioEnabled ? 'Silenciar voz y sonidos' : 'Activar voz y sonidos'}
-              title={audioEnabled ? 'Voz y sonidos activos' : 'Silenciado'}
-              className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] transition shrink-0"
+              aria-label={audioEnabled ? copy.nav.audioMute : copy.nav.audioUnmute}
+              title={audioEnabled ? copy.nav.audioMute : copy.nav.audioUnmute}
+              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] transition shrink-0"
             >
               {audioEnabled ? (
-                <Volume2 className="w-4 h-4 text-[#0284c7]" aria-hidden="true" />
+                <Volume2 className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
               ) : (
                 <VolumeX className="w-4 h-4 text-[#94a3b8]" aria-hidden="true" />
               )}
             </button>
 
-            {/* BYOK API Settings Gear Button */}
             <button
               type="button"
               onClick={() => setShowSettingsModal(true)}
-              aria-label="Ajustes de clave API de Gemini"
-              title="Ajustes (Clave API de Gemini)"
-              className={`min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border transition shrink-0 ${
-                hasApiKey
-                  ? 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a]'
-                  : 'border-[#cbd5e1] bg-[#f8fafc] text-[#475569] hover:border-[#0284c7] hover:text-[#0284c7]'
-              }`}
+              aria-label={copy.nav.settingsLabel}
+              title={copy.nav.settingsLabel}
+              className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-medium hover:border-[#0d9488] hover:text-[#0f172a] transition shrink-0"
             >
               <Settings className="w-4 h-4" aria-hidden="true" />
+              <span className="hidden sm:inline">{copy.nav.settingsLabel}</span>
             </button>
 
             <PWAInstallButton />
@@ -957,13 +908,13 @@ export default function App() {
       </header>
 
       {/* ================================================================= */}
-      {/* TITLE-BLOCK SUB-BAR: Mobile Sheet Tabs + Mode Switcher + Metrics  */}
+      {/* HUD SUB-BAR: Mobile Sheet Tabs + Mode Switcher + 5-Heart Metrics  */}
       {/* ================================================================= */}
       <div className="w-full border-b border-[#e2e8f0] bg-[#f8fafc] shrink-0 z-20">
         <div className="mx-auto max-w-7xl px-2.5 sm:px-5 py-1.5 sm:py-2 space-y-1.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
           {/* Mobile / Tablet Sheet Tabs Row */}
           <div
-            aria-label="Selector de planos móvil"
+            aria-label="Mobile sheet selector"
             className="flex lg:hidden items-center gap-1 overflow-x-auto pb-0.5"
           >
             {BLUEPRINT_LEVELS.map((lvl) => {
@@ -981,7 +932,7 @@ export default function App() {
                   }`}
                 >
                   <span className="font-mono-tech mr-1">{lvl.sheetNumber}</span>
-                  {LEVEL_TAB_LABELS[lvl.id]}
+                  {copy.levelTabLabels[lvl.id]}
                 </button>
               );
             })}
@@ -991,35 +942,38 @@ export default function App() {
               onClick={() => setShowMyPlansMenu((prev) => !prev)}
               className={`min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border text-[11px] font-medium transition whitespace-nowrap shrink-0 ${
                 isCustomActive
-                  ? 'border-[#0284c7] bg-[#0284c7] text-white font-semibold'
+                  ? 'border-[#0d9488] bg-[#0d9488] text-white font-semibold'
                   : 'border-[#cbd5e1] bg-white text-[#334155]'
               }`}
             >
               <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Mis Planos{customPlans.length > 0 ? ` (${customPlans.length})` : ''}</span>
+              <span>
+                {copy.nav.myPlans}
+                {customPlans.length > 0 ? ` (${customPlans.length})` : ''}
+              </span>
             </button>
 
             <button
               type="button"
               onClick={() => setShowUploadModal(true)}
-              className="min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border border-[#0284c7] bg-[#e0f2fe] text-[#0369a1] text-[11px] font-semibold whitespace-nowrap shrink-0"
+              className="min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-[11px] font-semibold whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-              <span>Subir Plano</span>
+              <span>{copy.nav.uploadPlan}</span>
             </button>
           </div>
 
-          {/* Mobile Mis Planos Drawer (inline collapsible list when toggled on <lg) */}
+          {/* Mobile Mis Planos Drawer */}
           {showMyPlansMenu && (
             <div className="lg:hidden rounded-md border border-[#cbd5e1] bg-white shadow-sm overflow-hidden">
               <div className="px-3 py-1.5 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between">
-                <span className="font-mono-tech text-[11px] font-bold text-[#334155]">
-                  MIS PLANOS OFFLINE ({customPlans.length})
+                <span className="font-mono-tech text-[11px] font-bold uppercase text-[#334155]">
+                  {copy.nav.myPlans} ({customPlans.length})
                 </span>
                 <button
                   type="button"
                   onClick={() => setShowMyPlansMenu(false)}
-                  aria-label="Cerrar lista de planos"
+                  aria-label="Close plans list"
                   className="p-1 text-[#64748b] hover:text-[#0f172a]"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1027,8 +981,7 @@ export default function App() {
               </div>
               {customPlans.length === 0 ? (
                 <div className="px-3 py-3 text-xs text-[#64748b]">
-                  Sube un plano PDF o imagen con{' '}
-                  <strong className="text-[#0f172a]">+ Subir Plano</strong> para jugar sin conexión.
+                  {copy.nav.noCustomPlansLine2}
                 </div>
               ) : (
                 <ul className="max-h-48 overflow-y-auto divide-y divide-[#e2e8f0]">
@@ -1039,7 +992,7 @@ export default function App() {
                       <li
                         key={plan.id}
                         className={`flex items-center justify-between gap-2 px-3 py-1.5 ${
-                          selected ? 'bg-[#f0f9ff]' : ''
+                          selected ? 'bg-[#f0fdfa]' : ''
                         }`}
                       >
                         <button
@@ -1051,13 +1004,16 @@ export default function App() {
                             {plan.sheetCode} · {plan.title}
                           </p>
                           <p className="text-[11px] text-[#64748b]">
-                            {plan.trade} · {plan.callouts.length} etiquetas
+                            {plan.trade} · {plan.callouts.length}{' '}
+                            {plan.callouts.length === 1
+                              ? copy.nav.labelUnitSingular
+                              : copy.nav.labelUnitPlural}
                           </p>
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDeleteCustomPlan(plan.id)}
-                          aria-label={`Eliminar ${plan.title}`}
+                          aria-label={`Delete ${plan.title}`}
                           className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded text-[#64748b] hover:text-[#dc2626]"
                         >
                           <Trash2 className="w-4 h-4" aria-hidden="true" />
@@ -1074,7 +1030,7 @@ export default function App() {
             {/* Mode Selector */}
             <div
               role="tablist"
-              aria-label="Modo de juego"
+              aria-label="Game mode"
               className="flex items-center gap-0.5 rounded-md bg-white p-0.5 border border-[#cbd5e1]"
             >
               {availableModes.map((m) => {
@@ -1088,7 +1044,7 @@ export default function App() {
                     onClick={() => handleSelectMode(m.id)}
                     className={`min-h-[30px] px-2.5 sm:px-3 rounded text-xs font-medium transition whitespace-nowrap shrink-0 ${
                       active
-                        ? 'bg-[#0284c7] text-white font-semibold'
+                        ? 'bg-[#0d9488] text-white font-semibold'
                         : 'text-[#475569] hover:text-[#0f172a]'
                     }`}
                   >
@@ -1098,7 +1054,7 @@ export default function App() {
               })}
             </div>
 
-            {/* Clean Unboxed CAD Tabular HUD Metrics */}
+            {/* Clean Unboxed CAD Tabular HUD Metrics (with 5-Heart Lives in Quiz & Timed) */}
             <div className="flex items-center justify-end gap-2 sm:gap-3 font-mono-tech text-xs text-[#334155]">
               {mode === 'estudio' ? (
                 <div className="flex items-center gap-2 text-[#475569] min-w-0">
@@ -1107,49 +1063,33 @@ export default function App() {
                   </span>
                   <span aria-hidden="true">·</span>
                   <span className="whitespace-nowrap">
-                    {activeItems.length} {isCustomActive ? 'etiquetas' : 'piezas'}
+                    {activeItems.length}{' '}
+                    {isCustomActive ? copy.nav.labelUnitPlural : copy.nav.partUnitPlural}
                   </span>
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center gap-2 sm:gap-3">
+                  <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap justify-end">
                     <span>
-                      <span className="text-[#64748b] mr-1">PTS</span>
+                      <span className="text-[#64748b] mr-1">{copy.hud.pts}</span>
                       <strong className="text-[#0f172a]">{score}</strong>
                     </span>
                     <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
                     <span>
-                      <span className="text-[#64748b] mr-1">RACHA</span>
-                      <strong className={streak >= 3 ? 'text-[#d97706]' : 'text-[#0f172a]'}>
+                      <span className="text-[#64748b] mr-1">{copy.hud.streak}</span>
+                      <strong className={streak >= 3 ? 'text-[#16a34a]' : 'text-[#0f172a]'}>
                         {streak}
                       </strong>
                       {streakMultiplier(streak) > 1 && (
-                        <span className="text-[#d97706] ml-1">×{streakMultiplier(streak)}</span>
+                        <span className="text-[#16a34a] ml-1">×{streakMultiplier(streak)}</span>
                       )}
                     </span>
 
                     {mode === 'identificar' ? (
                       <>
                         <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
-                        <span className="text-[#0284c7] font-bold">
+                        <span className="text-[#0d9488] font-bold">
                           {foundIds.size}/{queue.length}
-                        </span>
-                        <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
-                        <span
-                          className="inline-flex items-center gap-0.5 sm:gap-1"
-                          aria-label={`${lives} vidas restantes`}
-                        >
-                          {Array.from({ length: IDENTIFICAR_MAX_LIVES }).map((_, idx) => (
-                            <Heart
-                              key={idx}
-                              className={`w-3.5 h-3.5 ${
-                                idx < lives
-                                  ? 'fill-[#dc2626] text-[#dc2626]'
-                                  : 'text-[#cbd5e1]'
-                              }`}
-                              aria-hidden="true"
-                            />
-                          ))}
                         </span>
                       </>
                     ) : (
@@ -1159,19 +1099,38 @@ export default function App() {
                           className={`font-bold ${
                             timeLeft <= 10 && rapidoRunning
                               ? 'text-[#dc2626]'
-                              : 'text-[#0284c7]'
+                              : 'text-[#0d9488]'
                           }`}
                         >
                           {formattedTime}
                         </span>
                       </>
                     )}
+
+                    {/* 5-Heart Lives Display (Active in BOTH Quiz and Timed modes) */}
+                    <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
+                    <span
+                      className="inline-flex items-center gap-0.5"
+                      aria-label={copy.hud.livesAria(lives)}
+                    >
+                      {Array.from({ length: MAX_LIVES }).map((_, idx) => (
+                        <Heart
+                          key={idx}
+                          className={`w-3.5 h-3.5 transition-colors ${
+                            idx < lives
+                              ? 'fill-[#dc2626] text-[#dc2626]'
+                              : 'text-[#cbd5e1]'
+                          }`}
+                          aria-hidden="true"
+                        />
+                      ))}
+                    </span>
                   </div>
 
                   <div className="flex items-center gap-2">
                     {currentHighScore > 0 && (
                       <span className="hidden xl:inline text-[#64748b]">
-                        RÉCORD {currentHighScore}
+                        {copy.hud.record} {currentHighScore}
                       </span>
                     )}
                     <button
@@ -1179,8 +1138,8 @@ export default function App() {
                       onClick={() =>
                         resetRoundWithItems(activeItems, mode, mode === 'identificar')
                       }
-                      aria-label="Reiniciar ronda"
-                      title="Reiniciar ronda"
+                      aria-label={copy.nav.restartRound}
+                      title={copy.nav.restartRound}
                       className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded text-[#475569] hover:text-[#0f172a] hover:bg-[#e2e8f0] transition"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
@@ -1210,28 +1169,30 @@ export default function App() {
             feedback={canvasFeedback}
             missedCounts={missedCountsMap}
             disabled={roundEnded}
+            labelWord={copy.prompt.labelWord}
+            wrongLabel={copy.prompt.wrongBadge}
             onPreviewCallout={handlePreviewItem}
             onConfirmCallout={handleConfirmItem}
           />
         ) : (
           <div className="flex-1 min-h-0 cad-paper-bg flex flex-col items-center justify-center p-6 text-center gap-3">
             <p className="font-mono-tech text-sm font-bold text-[#0f172a]">
-              Este plano ya no tiene etiquetas activas.
+              {copy.prompt.emptyCustomPlan}
             </p>
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => setShowUploadModal(true)}
-                className="min-h-[42px] px-4 rounded-md bg-[#0284c7] text-white text-xs font-semibold hover:bg-[#0369a1] transition"
+                className="min-h-[42px] px-4 rounded-md bg-[#0d9488] text-white text-xs font-semibold hover:bg-[#0f766e] transition"
               >
-                Subir otro plano
+                {copy.prompt.uploadAnother}
               </button>
               <button
                 type="button"
                 onClick={() => handleDeleteCustomPlan(activeCustomPlan.id)}
                 className="min-h-[42px] px-4 rounded-md border border-[#fecaca] bg-white text-[#dc2626] text-xs font-semibold hover:bg-[#fef2f2] transition"
               >
-                Eliminar plano vacío
+                {copy.prompt.deleteEmptyPlan}
               </button>
             </div>
           </div>
@@ -1249,6 +1210,8 @@ export default function App() {
           feedback={canvasFeedback}
           missedCounts={missedCountsMap}
           disabled={roundEnded || (mode === 'rapido' && !rapidoRunning)}
+          pointWord={copy.prompt.pointWord}
+          wrongLabel={copy.prompt.wrongBadge}
           onPreviewHotspot={handlePreviewItem}
           onConfirmHotspot={handleConfirmItem}
         />
@@ -1259,7 +1222,7 @@ export default function App() {
       {/* ================================================================= */}
       {mode === 'estudio' ? (
         <section
-          aria-label="Barra de vista previa de estudio"
+          aria-label="Study preview bar"
           className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-3 py-2.5 sm:px-6 sm:py-3 shrink-0"
         >
           <div className="mx-auto max-w-6xl flex items-center justify-between gap-2 sm:gap-4">
@@ -1269,8 +1232,8 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => speakSpanish(aimedItem.variants[region].spoken, region)}
-                    aria-label={`Pronunciar ${formatCallout(aimedItem, region)}`}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md bg-[#e0f2fe] border border-[#7dd3fc] text-[#0369a1] hover:bg-[#bae6fd] active:scale-[0.97] transition shrink-0"
+                    aria-label={`${copy.prompt.listen} ${formatCallout(aimedItem, region)}`}
+                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
                   >
                     <Volume2 className="w-5 h-5" aria-hidden="true" />
                   </button>
@@ -1279,13 +1242,13 @@ export default function App() {
                       <p className="font-mono-tech text-sm sm:text-lg font-bold text-[#0f172a] truncate">
                         {formatCallout(aimedItem, region)}
                       </p>
-                      <span className="hidden md:inline text-xs font-medium text-[#0284c7] truncate">
+                      <span className="hidden md:inline text-xs font-medium text-[#0d9488] truncate">
                         {aimedItem.english}
                       </span>
                     </div>
                     <p className="text-[11px] sm:text-xs text-[#64748b] truncate">
-                      {isCustomActive ? 'Etiqueta' : 'Punto'} {aimedItem.code} ({studyIndex + 1}/
-                      {activeItems.length})
+                      {isCustomActive ? copy.prompt.labelWord : copy.prompt.pointWord}{' '}
+                      {aimedItem.code} ({studyIndex + 1}/{activeItems.length})
                     </p>
                   </div>
                 </div>
@@ -1294,7 +1257,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => stepStudy(-1, false)}
-                    aria-label="Elemento anterior"
+                    aria-label={copy.prompt.prev}
                     className="hidden md:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] transition"
                   >
                     <ChevronLeft className="w-4 h-4" aria-hidden="true" />
@@ -1302,38 +1265,35 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => stepStudy(1, false)}
-                    aria-label="Siguiente elemento"
+                    aria-label={copy.prompt.next}
                     className="hidden md:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] transition"
                   >
                     <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </button>
 
-                  {/* Dedicated Definición Button */}
                   <button
                     type="button"
                     onClick={() => setDefinitionItemId(aimedItem.id)}
-                    className="min-h-[44px] px-3 sm:px-3.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0284c7] hover:text-[#0284c7] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+                    className="min-h-[44px] px-3 sm:px-3.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.98] transition whitespace-nowrap shrink-0"
                   >
-                    <BookText className="w-4 h-4 text-[#0284c7]" aria-hidden="true" />
-                    <span>Definición</span>
+                    <BookText className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
+                    <span>{copy.prompt.definition}</span>
                   </button>
 
-                  {/* Open Full Cropped Flashcard */}
                   <button
                     type="button"
                     onClick={() => setFlashcardItemId(aimedItem.id)}
                     className="min-h-[44px] px-3 sm:px-4 inline-flex items-center gap-1.5 rounded-md bg-[#0f172a] text-white text-xs sm:text-sm font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap shrink-0"
                   >
                     <BookOpen className="w-4 h-4" aria-hidden="true" />
-                    <span>Ver ficha</span>
+                    <span>{copy.prompt.viewCard}</span>
                   </button>
                 </div>
               </>
             ) : (
               <div className="w-full flex items-center justify-between gap-3">
                 <p className="text-xs sm:text-sm text-[#475569]">
-                  Toca cualquier {isCustomActive ? 'etiqueta enmascarada' : 'pieza del plano'} para
-                  resaltarla o mantén 0.6s para abrir su ficha completa.
+                  {copy.prompt.studyEmptyHint(isCustomActive)}
                 </p>
                 {activeItems.length > 0 && (
                   <button
@@ -1341,7 +1301,7 @@ export default function App() {
                     onClick={() => stepStudy(1, true)}
                     className="min-h-[44px] px-4 rounded-md bg-[#0f172a] text-white text-xs sm:text-sm font-semibold hover:bg-[#1e293b] transition whitespace-nowrap shrink-0"
                   >
-                    Abrir ficha 01
+                    {copy.prompt.openCard01}
                   </button>
                 )}
               </div>
@@ -1353,20 +1313,17 @@ export default function App() {
           <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <p className="font-mono-tech text-sm sm:text-base font-bold text-[#0f172a]">
-                Modo Rápido · Sprint de 60 segundos
+                {copy.prompt.timedTitle}
               </p>
-              <p className="mt-0.5 text-xs text-[#475569]">
-                Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 2s y destella el
-                objetivo en ámbar.
-              </p>
+              <p className="mt-0.5 text-xs text-[#475569]">{copy.prompt.timedSubtitle}</p>
             </div>
             <button
               type="button"
               onClick={handleStartRapido}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#dc2626] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#b91c1c] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0f766e] active:scale-[0.98] transition whitespace-nowrap shrink-0"
             >
               <Play className="w-4 h-4 fill-current" aria-hidden="true" />
-              <span>Iniciar Sprint (60s)</span>
+              <span>{copy.prompt.startSprint}</span>
             </button>
           </div>
         </section>
@@ -1378,34 +1335,39 @@ export default function App() {
           <div className="mx-auto max-w-6xl flex items-center justify-between gap-2 sm:gap-4">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-xs text-[#64748b]">
-                <span>{isCustomActive ? 'Señala el detalle' : 'Encuentra en el plano'}</span>
+                <span>{isCustomActive ? copy.prompt.findCustom : copy.prompt.findOnPlan}</span>
                 <span aria-hidden="true">·</span>
                 <span className="font-medium text-[#334155]">{REGION_META[region].shortLabel}</span>
                 {isPrioritizedReview && (
                   <>
                     <span aria-hidden="true">·</span>
-                    <span className="font-mono-tech text-[#d97706] font-bold">Repaso</span>
+                    <span className="font-mono-tech text-[#d97706] font-bold">
+                      {copy.prompt.reviewBadge}
+                    </span>
                   </>
                 )}
               </div>
 
+              {/* Target Construction Term (ALWAYS in Spanish) */}
               {activeTarget && (
                 <p className="mt-0.5 font-mono-tech text-base sm:text-2xl font-bold text-[#0f172a] tracking-tight truncate">
                   {formatCallout(activeTarget, region)}
                 </p>
               )}
 
-              {/* Contextual Line */}
+              {/* Contextual Line: Teal aiming hint OR Green correct / Red wrong status */}
               {aimedItem ? (
-                <p className="mt-0.5 text-xs font-semibold text-[#dc2626] truncate">
-                  Apuntando a {isCustomActive ? 'Etiqueta' : 'Punto'} {aimedItem.code} · Mantén 0.6s
-                  o pulsa Confirmar
+                <p className="mt-0.5 text-xs font-semibold text-[#0d9488] truncate">
+                  {copy.prompt.aimingLine(
+                    isCustomActive ? copy.prompt.labelWord : copy.prompt.pointWord,
+                    aimedItem.code
+                  )}
                 </p>
               ) : bannerStatus ? (
                 <div className="mt-0.5 flex items-center gap-2 min-w-0">
                   <p
                     className={`flex items-center gap-1.5 text-xs font-semibold truncate ${
-                      bannerStatus.kind === 'correct' ? 'text-[#059669]' : 'text-[#dc2626]'
+                      bannerStatus.kind === 'correct' ? 'text-[#16a34a]' : 'text-[#dc2626]'
                     }`}
                   >
                     {bannerStatus.kind === 'correct' ? (
@@ -1419,31 +1381,30 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setFlashcardItemId(lastAnsweredItem.id)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0284c7] underline decoration-[#0284c7]/50 underline-offset-2 hover:text-[#0369a1] whitespace-nowrap shrink-0 py-1 px-1"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0d9488] underline decoration-[#0d9488]/50 underline-offset-2 hover:text-[#0f766e] whitespace-nowrap shrink-0 py-1 px-1"
                     >
                       <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>Ver ficha</span>
+                      <span>{copy.prompt.viewCard}</span>
                     </button>
                   )}
                 </div>
               ) : (
                 <p className="mt-0.5 text-xs text-[#64748b] truncate">
-                  Toca una {isCustomActive ? 'etiqueta' : 'pieza'} para resaltar · Mantén 0.6s o
-                  pulsa Confirmar
+                  {copy.prompt.idleHint(isCustomActive)}
                 </p>
               )}
             </div>
 
-            {/* Right Thumb Action Group */}
+            {/* Right Thumb Action Group (Teal Confirm — no red for neutral confirm) */}
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
               {aimedItem && (
                 <button
                   type="button"
                   onClick={() => handleConfirmItem(aimedItem)}
-                  className="min-h-[46px] px-3 sm:px-5 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#dc2626] text-white text-xs sm:text-sm font-bold hover:bg-[#b91c1c] active:scale-[0.97] transition whitespace-nowrap shrink-0 shadow-sm"
+                  className="min-h-[46px] px-3 sm:px-5 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0d9488] text-white text-xs sm:text-sm font-bold hover:bg-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0 shadow-sm"
                 >
                   <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
-                  <span>Confirmar</span>
+                  <span>{copy.prompt.confirm}</span>
                 </button>
               )}
 
@@ -1451,11 +1412,11 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDefinitionItemId(activeTarget.id)}
-                  aria-label={`Ver definición de ${formatCallout(activeTarget, region)}`}
-                  className="min-h-[46px] px-2.5 sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0284c7] hover:text-[#0284c7] active:scale-[0.97] transition whitespace-nowrap shrink-0"
+                  aria-label={`${copy.prompt.definition}: ${formatCallout(activeTarget, region)}`}
+                  className="min-h-[46px] px-2.5 sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0"
                 >
-                  <BookText className="w-4 h-4 text-[#0284c7]" aria-hidden="true" />
-                  <span>Definición</span>
+                  <BookText className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
+                  <span>{copy.prompt.definition}</span>
                 </button>
               )}
 
@@ -1463,12 +1424,12 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => speakSpanish(activeTarget.variants[region].spoken, region)}
-                  aria-label={`Escuchar pronunciación de ${formatCallout(activeTarget, region)}`}
-                  className="min-h-[46px] min-w-[46px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#7dd3fc] bg-[#e0f2fe] text-[#0369a1] hover:bg-[#bae6fd] active:scale-[0.97] transition shrink-0"
+                  aria-label={`${copy.prompt.listen}: ${formatCallout(activeTarget, region)}`}
+                  className="min-h-[46px] min-w-[46px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
                 >
                   <Volume2 className="w-5 h-5" aria-hidden="true" />
                   <span className="hidden lg:inline text-xs font-semibold whitespace-nowrap">
-                    Escuchar
+                    {copy.prompt.listen}
                   </span>
                 </button>
               )}
@@ -1485,6 +1446,7 @@ export default function App() {
           hotspot={definitionItem}
           region={region}
           definitionLang={definitionLang}
+          proficiency={proficiency}
           showEnglishTitle={mode === 'estudio'}
           onChangeDefinitionLang={handleChangeDefinitionLang}
           onSpeak={(text, r) => speakSpanish(text, r ?? region)}
@@ -1500,6 +1462,7 @@ export default function App() {
           customCallout={isCustomActive ? (flashcardItem as CustomPlanCallout) : undefined}
           region={region}
           definitionLang={definitionLang}
+          proficiency={proficiency}
           missedCount={missedCountsMap[flashcardItem.id] ?? 0}
           allowDeckNavigation={mode === 'estudio'}
           onChangeDefinitionLang={handleChangeDefinitionLang}
@@ -1519,13 +1482,14 @@ export default function App() {
           sheetTitle={activeSheetTitle}
           mode={mode}
           region={region}
+          proficiency={proficiency}
           score={score}
           highScore={Math.max(currentHighScore, score)}
           isNewHigh={isNewHigh}
           correctCount={correctCount}
           totalAttempts={totalAttempts}
           bestStreak={bestStreak}
-          outOfLives={mode === 'identificar' && lives <= 0}
+          outOfLives={lives <= 0}
           missedInRound={missedInRoundList}
           hasNextLevel={hasNextLevel}
           onSpeak={(text) => speakSpanish(text, region)}
@@ -1558,6 +1522,12 @@ export default function App() {
 
       {showSettingsModal && (
         <SettingsModal
+          proficiency={proficiency}
+          region={region}
+          definitionLang={definitionLang}
+          onChangeProficiency={handleChangeProficiency}
+          onChangeRegion={handleSelectRegion}
+          onChangeDefinitionLang={handleChangeDefinitionLang}
           onKeyChanged={(ready) => setHasApiKey(ready)}
           onClose={() => setShowSettingsModal(false)}
         />

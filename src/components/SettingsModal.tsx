@@ -1,5 +1,22 @@
 import React, { useEffect, useState } from 'react';
-import { Check, ExternalLink, Eye, EyeOff, KeyRound, Trash2, X } from 'lucide-react';
+import {
+  BookText,
+  Check,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Globe,
+  GraduationCap,
+  KeyRound,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  REGION_META,
+  type DefinitionLang,
+  type ProficiencyLevel,
+  type RegionCode,
+} from '../data/blueprints';
 import {
   clearStoredApiKey,
   getStoredApiKey,
@@ -7,14 +24,63 @@ import {
 } from '../services/planScanner';
 
 interface SettingsModalProps {
+  proficiency: ProficiencyLevel;
+  region: RegionCode;
+  definitionLang: DefinitionLang;
+  onChangeProficiency: (level: ProficiencyLevel) => void;
+  onChangeRegion: (region: RegionCode) => void;
+  onChangeDefinitionLang: (lang: DefinitionLang) => void;
   onClose: () => void;
   onKeyChanged?: (hasKey: boolean) => void;
 }
 
-export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onKeyChanged }) => {
+const PROFICIENCY_OPTIONS: Array<{
+  id: ProficiencyLevel;
+  labelEn: string;
+  labelEs: string;
+  descEn: string;
+  descEs: string;
+}> = [
+  {
+    id: 'beginner',
+    labelEn: 'Beginner',
+    labelEs: 'Principiante',
+    descEn: 'English menus, buttons, feedback & definitions — only quizzed terms in Spanish.',
+    descEs: 'Menús, botones y definiciones en inglés — solo los términos del plano en español.',
+  },
+  {
+    id: 'intermediate',
+    labelEn: 'Intermediate',
+    labelEs: 'Intermedio',
+    descEn: 'Spanish prompts & definitions (with 1-tap English peek); English menus & settings.',
+    descEs: 'Indicaciones y definiciones en español (con vista rápida en inglés); menús en inglés.',
+  },
+  {
+    id: 'advanced',
+    labelEn: 'Advanced',
+    labelEs: 'Avanzado',
+    descEn: 'Full Spanish immersion across the UI, prompts, and definitions.',
+    descEs: 'Inmersión total en español en interfaz, indicaciones y definiciones.',
+  },
+];
+
+export const SettingsModal: React.FC<SettingsModalProps> = ({
+  proficiency,
+  region,
+  definitionLang,
+  onChangeProficiency,
+  onChangeRegion,
+  onChangeDefinitionLang,
+  onClose,
+  onKeyChanged,
+}) => {
   const [apiKey, setApiKey] = useState<string>(() => getStoredApiKey());
   const [showKey, setShowKey] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
+  // API key instructions ALWAYS default to English regardless of proficiency/device language
+  const [apiHelpLang, setApiHelpLang] = useState<'en' | 'es'>('en');
+
+  const isEsMenu = proficiency === 'advanced';
   const hasExisting = getStoredApiKey().length > 0;
 
   useEffect(() => {
@@ -28,21 +94,31 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onKeyChan
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const handleSave = (e: React.FormEvent) => {
+  const handleSaveKey = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = apiKey.trim();
     saveStoredApiKey(cleaned);
     onKeyChanged?.(cleaned.length > 0);
     setSavedNotice(
-      cleaned.length > 0 ? 'Clave guardada localmente en este dispositivo.' : 'Clave eliminada.'
+      cleaned.length > 0
+        ? apiHelpLang === 'en'
+          ? 'API key saved locally in this browser.'
+          : 'Clave guardada localmente en este navegador.'
+        : apiHelpLang === 'en'
+          ? 'API key removed.'
+          : 'Clave eliminada.'
     );
   };
 
-  const handleClear = () => {
+  const handleClearKey = () => {
     clearStoredApiKey();
     setApiKey('');
     onKeyChanged?.(false);
-    setSavedNotice('Clave eliminada de este navegador.');
+    setSavedNotice(
+      apiHelpLang === 'en'
+        ? 'API key cleared from this browser.'
+        : 'Clave eliminada de este navegador.'
+    );
   };
 
   return (
@@ -54,147 +130,325 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ onClose, onKeyChan
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-md max-h-[90dvh] flex flex-col rounded-t-xl sm:rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
+        className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-xl sm:rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* CAD Title-Block Header */}
         <div className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 shrink-0">
-          <div className="flex items-center gap-2">
-            <KeyRound className="w-4 h-4 text-[#0284c7] shrink-0" aria-hidden="true" />
-            <h2
-              id="settings-modal-title"
-              className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]"
-            >
-              Ajustes · Escáner IA (BYOK)
-            </h2>
-          </div>
+          <h2
+            id="settings-modal-title"
+            className="font-mono-tech text-xs sm:text-sm font-bold uppercase tracking-wider text-[#0f172a]"
+          >
+            {isEsMenu ? 'Ajustes · PlanoVivo' : 'Settings · PlanoVivo'}
+          </h2>
 
           <button
             type="button"
             onClick={onClose}
-            aria-label="Cerrar ajustes"
+            aria-label={isEsMenu ? 'Cerrar ajustes' : 'Close settings'}
             className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#475569] hover:bg-[#e2e8f0] hover:text-[#0f172a] transition"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Body */}
-        <form onSubmit={handleSave} className="flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-4">
-          <div className="space-y-1.5">
-            <p className="text-sm text-[#334155] leading-relaxed">
-              Para escanear tus propios planos PDF o capturas en{' '}
-              <strong className="text-[#0f172a]">Subir Plano</strong>, pega tu propia clave API
-              gratuita de Google AI Studio (Gemini).
-            </p>
-            <p className="text-xs text-[#64748b] leading-relaxed">
-              Tu clave se guarda únicamente en{' '}
-              <code className="font-mono-tech text-[#0f172a]">localStorage</code> de este navegador
-              y solo se usa al escanear un plano nuevo. Una vez escaneado, el plano funciona 100%
-              sin conexión desde IndexedDB.
-            </p>
-          </div>
-
-          <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-3 text-xs text-[#334155] space-y-1.5">
-            <p className="font-mono-tech font-bold text-[#0f172a]">
-              ¿Cómo obtener una clave gratuita?
-            </p>
-            <p className="leading-relaxed">
-              Abre Google AI Studio, inicia sesión con tu cuenta de Google y genera una API key
-              gratuita en segundos:
-            </p>
-            <a
-              href="https://aistudio.google.com/apikey"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 font-mono-tech font-bold text-[#0284c7] hover:underline pt-0.5"
-            >
-              <span>aistudio.google.com/apikey</span>
-              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-            </a>
-          </div>
-
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="gemini-api-key-input"
-                className="font-mono-tech text-xs font-bold text-[#0f172a]"
-              >
-                Gemini API Key
-              </label>
-              <span className="font-mono-tech text-[11px] text-[#64748b]">
-                {hasExisting ? 'Configurada' : 'Sin clave'}
-              </span>
-            </div>
-
-            <div className="relative flex items-center">
-              <input
-                id="gemini-api-key-input"
-                type={showKey ? 'text' : 'password'}
-                value={apiKey}
-                onChange={(e) => {
-                  setApiKey(e.target.value);
-                  setSavedNotice(null);
-                }}
-                placeholder="AIzaSy..."
-                autoComplete="off"
-                spellCheck={false}
-                className="w-full min-h-[44px] rounded-md border border-[#cbd5e1] bg-white pl-3 pr-11 py-2 font-mono-tech text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0284c7] focus:outline-none focus:ring-2 focus:ring-[#0284c7]/20"
-              />
-              <button
-                type="button"
-                onClick={() => setShowKey((prev) => !prev)}
-                aria-label={showKey ? 'Ocultar clave' : 'Mostrar clave'}
-                className="absolute right-1 min-h-[38px] min-w-[38px] flex items-center justify-center rounded text-[#64748b] hover:text-[#0f172a] transition"
-              >
-                {showKey ? (
-                  <EyeOff className="w-4 h-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="w-4 h-4" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-          </div>
-
-          {savedNotice && (
-            <p
-              role="status"
-              className="flex items-center gap-1.5 text-xs font-medium text-[#0284c7]"
-            >
-              <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>{savedNotice}</span>
-            </p>
-          )}
-
-          {/* Actions */}
-          <div className="pt-2 flex flex-wrap items-center justify-between gap-2 border-t border-[#e2e8f0]">
-            <button
-              type="button"
-              onClick={handleClear}
-              disabled={!apiKey && !hasExisting}
-              className="min-h-[44px] px-3.5 inline-flex items-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] text-xs font-semibold hover:bg-[#fef2f2] disabled:opacity-40 disabled:hover:bg-white transition whitespace-nowrap"
-            >
-              <Trash2 className="w-4 h-4" aria-hidden="true" />
-              <span>Borrar clave</span>
-            </button>
-
+        {/* Scrollable Consolidated Settings Body */}
+        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-5 space-y-5">
+          {/* 1. SPANISH PROFICIENCY LEVEL */}
+          <section className="space-y-2">
             <div className="flex items-center gap-2">
+              <GraduationCap className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
+              <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                {isEsMenu ? 'Nivel de Español' : 'Spanish Proficiency'}
+              </h3>
+            </div>
+            <div className="grid grid-cols-1 gap-1.5" role="radiogroup" aria-label="Spanish Proficiency">
+              {PROFICIENCY_OPTIONS.map((opt) => {
+                const active = proficiency === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => onChangeProficiency(opt.id)}
+                    className={`w-full text-left rounded-md border px-3 py-2.5 transition ${
+                      active
+                        ? 'border-[#0d9488] bg-[#f0fdfa] ring-1 ring-[#0d9488]/30'
+                        : 'border-[#cbd5e1] bg-white hover:border-[#94a3b8]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                        {isEsMenu ? opt.labelEs : opt.labelEn}
+                      </span>
+                      {active && (
+                        <Check className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-xs text-[#475569] leading-snug">
+                      {isEsMenu ? opt.descEs : opt.descEn}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* 2. REGIONAL VARIANT + DEFINITION LANGUAGE */}
+          <section className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#e2e8f0]">
+            {/* Regional Variant */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                <Globe className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
+                <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                  {isEsMenu ? 'Variante Regional' : 'Regional Variant'}
+                </h3>
+              </div>
+              <div
+                role="radiogroup"
+                aria-label="Regional Variant"
+                className="flex flex-col gap-1"
+              >
+                {(['obra', 'formal', 'espana'] as RegionCode[]).map((code) => {
+                  const active = region === code;
+                  return (
+                    <button
+                      key={code}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => onChangeRegion(code)}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-md border text-left text-xs font-medium flex items-center justify-between gap-2 transition ${
+                        active
+                          ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f172a] font-semibold'
+                          : 'border-[#cbd5e1] bg-white text-[#475569] hover:border-[#94a3b8] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      <span>{REGION_META[code].label}</span>
+                      {active && <Check className="w-3.5 h-3.5 text-[#0d9488]" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Definition Language */}
+            <div className="space-y-2">
+              <div className="flex items-center gap-1.5">
+                <BookText className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
+                <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                  {isEsMenu ? 'Idioma de Definición' : 'Definition Language'}
+                </h3>
+              </div>
+              <div
+                role="radiogroup"
+                aria-label="Definition Language"
+                className="flex flex-col gap-1"
+              >
+                {(
+                  [
+                    { id: 'es', label: isEsMenu ? 'Español' : 'Spanish (ES)' },
+                    { id: 'en', label: isEsMenu ? 'Inglés (EN)' : 'English (EN)' },
+                  ] as const
+                ).map((opt) => {
+                  const active = definitionLang === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => onChangeDefinitionLang(opt.id)}
+                      className={`min-h-[38px] px-3 py-1.5 rounded-md border text-left text-xs font-medium flex items-center justify-between gap-2 transition ${
+                        active
+                          ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f172a] font-semibold'
+                          : 'border-[#cbd5e1] bg-white text-[#475569] hover:border-[#94a3b8] hover:text-[#0f172a]'
+                      }`}
+                    >
+                      <span>{opt.label}</span>
+                      {active && <Check className="w-3.5 h-3.5 text-[#0d9488]" aria-hidden="true" />}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[11px] text-[#64748b] leading-snug">
+                {isEsMenu
+                  ? 'Se ajusta automáticamente al cambiar tu nivel, o puedes elegirlo aquí.'
+                  : 'Auto-adjusts with your proficiency level, or override anytime here.'}
+              </p>
+            </div>
+          </section>
+
+          {/* 3. GEMINI API KEY SETUP (ALWAYS DEFAULTS TO ENGLISH + EN/ES TOGGLE) */}
+          <form onSubmit={handleSaveKey} className="space-y-3 pt-3 border-t border-[#e2e8f0]">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5">
+                <KeyRound className="w-4 h-4 text-[#0284c7] shrink-0" aria-hidden="true" />
+                <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                  {apiHelpLang === 'en' ? 'Gemini API Key (Subir Plano)' : 'Clave API Gemini (Subir Plano)'}
+                </h3>
+              </div>
+
+              {/* Dedicated EN / ES Toggle for API Setup Instructions */}
+              <div
+                role="group"
+                aria-label="API instructions language"
+                className="flex items-center rounded border border-[#cbd5e1] bg-[#f8fafc] p-0.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => setApiHelpLang('en')}
+                  className={`min-h-[26px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                    apiHelpLang === 'en'
+                      ? 'bg-[#0f172a] text-white'
+                      : 'text-[#64748b] hover:text-[#0f172a]'
+                  }`}
+                >
+                  EN
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setApiHelpLang('es')}
+                  className={`min-h-[26px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                    apiHelpLang === 'es'
+                      ? 'bg-[#0f172a] text-white'
+                      : 'text-[#64748b] hover:text-[#0f172a]'
+                  }`}
+                >
+                  ES
+                </button>
+              </div>
+            </div>
+
+            <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-3 text-xs text-[#334155] space-y-1.5">
+              {apiHelpLang === 'en' ? (
+                <>
+                  <p className="font-semibold text-[#0f172a]">
+                    How to get a free Gemini API key:
+                  </p>
+                  <p className="leading-relaxed">
+                    Open Google AI Studio, sign in with your Google account, and click{' '}
+                    <strong className="text-[#0f172a]">Create API key</strong>. Paste it below to
+                    scan your own PDF plans or detail screenshots. Your key stays strictly in this
+                    browser&apos;s <code className="font-mono-tech text-[#0f172a]">localStorage</code>,
+                    and scanned plans replay 100% offline.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-semibold text-[#0f172a]">
+                    Cómo obtener una clave gratuita de Gemini:
+                  </p>
+                  <p className="leading-relaxed">
+                    Abre Google AI Studio, inicia sesión con tu cuenta de Google y pulsa{' '}
+                    <strong className="text-[#0f172a]">Create API key</strong>. Pégala abajo para
+                    escanear tus propios planos PDF o capturas. Tu clave se guarda solo en el{' '}
+                    <code className="font-mono-tech text-[#0f172a]">localStorage</code> de este
+                    navegador y los planos escaneados funcionan 100% sin conexión.
+                  </p>
+                </>
+              )}
+              <a
+                href="https://aistudio.google.com/apikey"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 font-mono-tech font-bold text-[#0284c7] hover:underline pt-0.5"
+              >
+                <span>aistudio.google.com/apikey</span>
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+              </a>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="gemini-api-key-input"
+                  className="font-mono-tech text-xs font-bold text-[#0f172a]"
+                >
+                  Gemini API Key
+                </label>
+                <span className="font-mono-tech text-[11px] text-[#64748b]">
+                  {hasExisting
+                    ? apiHelpLang === 'en'
+                      ? 'Saved'
+                      : 'Configurada'
+                    : apiHelpLang === 'en'
+                      ? 'Not set'
+                      : 'Sin clave'}
+                </span>
+              </div>
+
+              <div className="relative flex items-center">
+                <input
+                  id="gemini-api-key-input"
+                  type={showKey ? 'text' : 'password'}
+                  value={apiKey}
+                  onChange={(e) => {
+                    setApiKey(e.target.value);
+                    setSavedNotice(null);
+                  }}
+                  placeholder="AIzaSy..."
+                  autoComplete="off"
+                  spellCheck={false}
+                  className="w-full min-h-[42px] rounded-md border border-[#cbd5e1] bg-white pl-3 pr-11 py-2 font-mono-tech text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0d9488] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowKey((prev) => !prev)}
+                  aria-label={showKey ? 'Hide key' : 'Show key'}
+                  className="absolute right-1 min-h-[36px] min-w-[36px] flex items-center justify-center rounded text-[#64748b] hover:text-[#0f172a] transition"
+                >
+                  {showKey ? (
+                    <EyeOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {savedNotice && (
+              <p
+                role="status"
+                className="flex items-center gap-1.5 text-xs font-medium text-[#16a34a]"
+              >
+                <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>{savedNotice}</span>
+              </p>
+            )}
+
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <button
                 type="button"
-                onClick={onClose}
-                className="min-h-[44px] px-4 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-semibold hover:bg-[#f8fafc] transition whitespace-nowrap"
+                onClick={handleClearKey}
+                disabled={!apiKey && !hasExisting}
+                className="min-h-[40px] px-3 inline-flex items-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] text-xs font-semibold hover:bg-[#fef2f2] disabled:opacity-40 disabled:hover:bg-white transition whitespace-nowrap"
               >
-                Cerrar
+                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>{apiHelpLang === 'en' ? 'Clear Key' : 'Borrar clave'}</span>
               </button>
+
               <button
                 type="submit"
-                className="min-h-[44px] px-5 rounded-md bg-[#0f172a] text-white text-xs font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap"
+                className="min-h-[40px] px-4 rounded-md bg-[#0d9488] text-white text-xs font-semibold hover:bg-[#0f766e] active:scale-[0.98] transition whitespace-nowrap"
               >
-                Guardar clave
+                {apiHelpLang === 'en' ? 'Save Key' : 'Guardar clave'}
               </button>
             </div>
-          </div>
-        </form>
+          </form>
+        </div>
+
+        {/* Footer */}
+        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 flex justify-end shrink-0">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[42px] px-5 rounded-md bg-[#0f172a] text-white text-sm font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap"
+          >
+            {isEsMenu ? 'Listo' : 'Done'}
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -1,13 +1,15 @@
-import React, { useEffect } from 'react';
-import { BookText, Volume2, X } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { BookText, Eye, Volume2, X } from 'lucide-react';
 import {
   formatCallout,
   getDefinition,
   REGION_META,
   type DefinitionLang,
+  type ProficiencyLevel,
   type RegionCode,
   type TermVariant,
 } from '../data/blueprints';
+import { getUiCopy } from '../utils/i18n';
 
 export interface DefinitionVocabItem {
   variants: Record<RegionCode, TermVariant>;
@@ -20,6 +22,7 @@ interface DefinitionModalProps {
   hotspot: DefinitionVocabItem;
   region: RegionCode;
   definitionLang: DefinitionLang;
+  proficiency: ProficiencyLevel;
   showEnglishTitle?: boolean;
   onChangeDefinitionLang: (lang: DefinitionLang) => void;
   onSpeak: (text: string, targetRegion?: RegionCode) => void;
@@ -30,11 +33,19 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
   hotspot,
   region,
   definitionLang,
+  proficiency,
   showEnglishTitle = false,
   onChangeDefinitionLang,
   onSpeak,
   onClose,
 }) => {
+  // One-tap English peek without changing the user's saved default language
+  const [peekingEnglish, setPeekingEnglish] = useState(false);
+
+  useEffect(() => {
+    setPeekingEnglish(false);
+  }, [hotspot, definitionLang]);
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -46,8 +57,10 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  const copy = getUiCopy(proficiency);
+  const effectiveLang: DefinitionLang = peekingEnglish ? 'en' : definitionLang;
   const callout = formatCallout(hotspot, region);
-  const definitionText = getDefinition(hotspot, definitionLang);
+  const definitionText = getDefinition(hotspot, effectiveLang);
 
   return (
     <div
@@ -64,25 +77,31 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 shrink-0">
           <div className="flex items-center gap-2 text-[#0f172a]">
-            <BookText className="w-4 h-4 text-[#0284c7] shrink-0" aria-hidden="true" />
+            <BookText className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
             <span className="font-mono-tech text-xs font-bold">
-              Definición · {definitionLang === 'es' ? 'Español' : 'English (Fácil)'}
+              {copy.definitionModal.headerTitle} ·{' '}
+              {effectiveLang === 'es'
+                ? copy.definitionModal.langEsLabel
+                : copy.definitionModal.langEnLabel}
             </span>
           </div>
 
           <div className="flex items-center gap-2">
-            {/* Inline ES / EN Easy Mode Switch */}
+            {/* Inline ES / EN Switch */}
             <div
               role="group"
-              aria-label="Idioma de definición"
+              aria-label="Definition language"
               className="flex items-center rounded bg-white p-0.5 border border-[#cbd5e1]"
             >
               <button
                 type="button"
-                onClick={() => onChangeDefinitionLang('es')}
+                onClick={() => {
+                  setPeekingEnglish(false);
+                  onChangeDefinitionLang('es');
+                }}
                 className={`min-h-[30px] px-2.5 rounded text-xs font-mono-tech font-bold transition whitespace-nowrap ${
-                  definitionLang === 'es'
-                    ? 'bg-[#0284c7] text-white'
+                  effectiveLang === 'es'
+                    ? 'bg-[#0d9488] text-white'
                     : 'text-[#64748b] hover:text-[#0f172a]'
                 }`}
               >
@@ -90,10 +109,13 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
               </button>
               <button
                 type="button"
-                onClick={() => onChangeDefinitionLang('en')}
+                onClick={() => {
+                  setPeekingEnglish(false);
+                  onChangeDefinitionLang('en');
+                }}
                 className={`min-h-[30px] px-2.5 rounded text-xs font-mono-tech font-bold transition whitespace-nowrap ${
-                  definitionLang === 'en'
-                    ? 'bg-[#f59e0b] text-[#0f172a]'
+                  effectiveLang === 'en'
+                    ? 'bg-[#0f172a] text-white'
                     : 'text-[#64748b] hover:text-[#0f172a]'
                 }`}
               >
@@ -104,7 +126,7 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Cerrar definición"
+              aria-label={copy.definitionModal.close}
               className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#64748b] hover:bg-[#e2e8f0] hover:text-[#0f172a] transition"
             >
               <X className="w-5 h-5" aria-hidden="true" />
@@ -123,8 +145,8 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
               >
                 {callout}
               </h2>
-              {(showEnglishTitle || definitionLang === 'en') && (
-                <p className="text-sm font-medium text-[#0284c7] leading-snug">
+              {(showEnglishTitle || effectiveLang === 'en') && (
+                <p className="text-sm font-medium text-[#0d9488] leading-snug">
                   {hotspot.english}
                 </p>
               )}
@@ -133,8 +155,8 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
             <button
               type="button"
               onClick={() => onSpeak(hotspot.variants[region].spoken, region)}
-              aria-label={`Escuchar ${callout}`}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md border border-[#7dd3fc] bg-[#e0f2fe] text-[#0369a1] hover:bg-[#bae6fd] active:scale-[0.97] transition shrink-0"
+              aria-label={`${copy.prompt.listen} ${callout}`}
+              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
             >
               <Volume2 className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -145,16 +167,38 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
               {definitionText}
             </p>
 
-            {definitionLang === 'es' && (
-              <button
-                type="button"
-                onClick={() => onSpeak(hotspot.definitionEs, region)}
-                className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded border border-[#cbd5e1] bg-white text-xs font-medium text-[#334155] hover:border-[#0284c7] hover:text-[#0284c7] transition"
-              >
-                <Volume2 className="w-3.5 h-3.5 text-[#0284c7]" aria-hidden="true" />
-                <span>Escuchar definición</span>
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {effectiveLang === 'es' && (
+                <button
+                  type="button"
+                  onClick={() => onSpeak(hotspot.definitionEs, region)}
+                  className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded border border-[#cbd5e1] bg-white text-xs font-medium text-[#334155] hover:border-[#0d9488] hover:text-[#0d9488] transition"
+                >
+                  <Volume2 className="w-3.5 h-3.5 text-[#0d9488]" aria-hidden="true" />
+                  <span>{copy.definitionModal.listenDefinition}</span>
+                </button>
+              )}
+
+              {/* One-tap English Peek toggle when default definition is Spanish */}
+              {definitionLang === 'es' && (
+                <button
+                  type="button"
+                  onClick={() => setPeekingEnglish((prev) => !prev)}
+                  className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded border text-xs font-semibold transition ${
+                    peekingEnglish
+                      ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f766e]'
+                      : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0d9488] hover:text-[#0f766e]'
+                  }`}
+                >
+                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {peekingEnglish
+                      ? copy.definitionModal.backToSpanish
+                      : copy.definitionModal.peekEnglish}
+                  </span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
@@ -165,7 +209,7 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
             onClick={onClose}
             className="min-h-[44px] px-6 rounded-md bg-[#0f172a] text-white text-sm font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap"
           >
-            Cerrar
+            {copy.definitionModal.close}
           </button>
         </div>
       </div>

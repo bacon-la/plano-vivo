@@ -1,5 +1,6 @@
 export type RegionCode = 'obra' | 'formal' | 'espana';
 export type DefinitionLang = 'es' | 'en';
+export type ProficiencyLevel = 'beginner' | 'intermediate' | 'advanced';
 export type GameMode = 'identificar' | 'rapido' | 'estudio';
 export type LevelId =
   | 'estructura-techo'
@@ -128,8 +129,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
   {
     id: 'estructura-techo',
     sheetNumber: 'S-1',
-    title: 'Estructura y Techo',
-    subtitle: 'Framing & Roof Cutaway',
+    title: 'MEP',
+    subtitle: 'Structural & HVAC',
     scaleLabel: 'ESC 1:50',
     viewBoxWidth: 1000,
     viewBoxHeight: 660,

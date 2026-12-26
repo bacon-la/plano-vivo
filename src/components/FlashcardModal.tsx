@@ -6,9 +6,11 @@ import {
   type BlueprintHotspot,
   type BlueprintLevel,
   type DefinitionLang,
+  type ProficiencyLevel,
   type RegionCode,
 } from '../data/blueprints';
 import type { CustomPlanCallout, CustomPlanDeck } from '../utils/customPlansDb';
+import { getUiCopy } from '../utils/i18n';
 
 interface FlashcardModalProps {
   /** Built-in SVG sheet mode */
@@ -19,6 +21,7 @@ interface FlashcardModalProps {
   customCallout?: CustomPlanCallout;
   region: RegionCode;
   definitionLang: DefinitionLang;
+  proficiency: ProficiencyLevel;
   missedCount: number;
   allowDeckNavigation?: boolean;
   onChangeDefinitionLang: (lang: DefinitionLang) => void;
@@ -142,10 +145,6 @@ function computeBuiltInCroppedViewBox(level: BlueprintLevel, hotspot: BlueprintH
   return `${x.toFixed(1)} ${y.toFixed(1)} ${cropW.toFixed(1)} ${cropH.toFixed(1)}`;
 }
 
-/**
- * Computes a zoomed-in crop around a custom plan callout bounding box with generous
- * surrounding padding so the leader arrow and adjacent CAD detail are clearly visible.
- */
 function computeCustomCroppedViewBox(
   plan: CustomPlanDeck,
   callout: CustomPlanCallout
@@ -159,7 +158,6 @@ function computeCustomCroppedViewBox(
   const rw = Math.max(20, xmax - xmin);
   const rh = Math.max(16, ((ymax - ymin) / 1000) * svgH);
 
-  // Generous context around the callout so leader lines and arrows appear in frame
   const padX = Math.max(150, rw * 1.15);
   const padY = Math.max(95, rh * 1.45);
 
@@ -201,6 +199,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   customCallout,
   region,
   definitionLang,
+  proficiency,
   missedCount,
   allowDeckNavigation = true,
   onChangeDefinitionLang,
@@ -213,6 +212,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   const activeItem = customCallout ?? hotspot;
   const [definitionExpanded, setDefinitionExpanded] = useState(true);
   const definitionSectionRef = useRef<HTMLDivElement | null>(null);
+  const copy = getUiCopy(proficiency);
 
   const builtInViewBox = useMemo(
     () => (level && hotspot ? computeBuiltInCroppedViewBox(level, hotspot) : ''),
@@ -251,8 +251,8 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
       : 0;
   const total = isCustom ? customPlan!.callouts.length : level?.hotspots.length ?? 1;
   const sheetLabel = isCustom
-    ? `${customPlan!.sheetCode} · Etiqueta ${customCallout!.code}`
-    : `${level!.sheetNumber} · Punto ${hotspot!.code}`;
+    ? `${customPlan!.sheetCode} · ${copy.prompt.labelWord} ${customCallout!.code}`
+    : `${level!.sheetNumber} · ${copy.prompt.pointWord} ${hotspot!.code}`;
   const sheetTitle = isCustom ? customPlan!.title : level!.title;
 
   const primaryCallout = formatCallout(activeItem, region);
@@ -285,13 +285,13 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
         className="w-full sm:max-w-lg max-h-[88dvh] sm:max-h-[85vh] flex flex-col rounded-t-xl sm:rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Visual Header: Cropped CAD SVG Snapshot OR Zoomed Custom Plan Detail */}
+        {/* Visual Header: Cropped CAD SVG Snapshot OR Zoomed Custom Plan Detail (Teal Highlight) */}
         <div className="relative w-full h-44 sm:h-52 cad-paper-bg border-b border-[#e2e8f0] shrink-0 overflow-hidden">
           {isCustom && customPlan && customCallout && customCrop ? (
             <svg
               viewBox={customCrop.viewBox}
               preserveAspectRatio="xMidYMid meet"
-              aria-label={`Detalle del plano: ${primaryCallout}`}
+              aria-label={`Plan detail: ${primaryCallout}`}
               className="w-full h-full select-none"
             >
               <image
@@ -302,16 +302,16 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 height={customCrop.svgH}
                 preserveAspectRatio="none"
               />
-              {/* Highlighted translucent CAD Cyan frame around the exact English note */}
+              {/* Highlighted translucent Teal frame around the exact English note */}
               <rect
                 x={customCrop.rect.x - 3}
                 y={customCrop.rect.y - 3}
                 width={customCrop.rect.w + 6}
                 height={customCrop.rect.h + 6}
                 rx="3"
-                fill="#0284c7"
-                fillOpacity="0.16"
-                stroke="#0284c7"
+                fill="#14b8a6"
+                fillOpacity="0.18"
+                stroke="#0d9488"
                 strokeWidth="2.8"
               />
             </svg>
@@ -319,7 +319,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
             <svg
               viewBox={builtInViewBox}
               preserveAspectRatio="xMidYMid meet"
-              aria-label={`Detalle arquitectónico: ${primaryCallout}`}
+              aria-label={`Blueprint detail: ${primaryCallout}`}
               className="w-full h-full select-none"
             >
               {/* Dimmed surrounding CAD geometry */}
@@ -352,17 +352,17 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 ))}
               </g>
 
-              {/* Highlighted target architectural member ONLY */}
+              {/* Highlighted target architectural member ONLY (Teal) */}
               <g aria-hidden="true">
                 {hotspot.highlightFillPaths?.map((d, i) => (
-                  <path key={`fc-hf-${i}`} d={d} fill="#0284c7" fillOpacity="0.24" stroke="none" />
+                  <path key={`fc-hf-${i}`} d={d} fill="#14b8a6" fillOpacity="0.26" stroke="none" />
                 ))}
                 {hotspot.highlightPaths.map((d, i) => (
                   <path
                     key={`fc-hs-${i}`}
                     d={d}
                     fill="none"
-                    stroke="#dc2626"
+                    stroke="#0d9488"
                     strokeWidth="5"
                     strokeLinecap="round"
                     strokeLinejoin="round"
@@ -370,14 +370,14 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 ))}
               </g>
 
-              {/* Crisp CAD target reticle */}
+              {/* Crisp CAD target reticle (Teal) */}
               <g aria-hidden="true">
                 <circle
                   cx={(hotspot.xPct / 100) * level.viewBoxWidth}
                   cy={(hotspot.yPct / 100) * level.viewBoxHeight}
                   r="22"
                   fill="none"
-                  stroke="#0284c7"
+                  stroke="#14b8a6"
                   strokeWidth="2"
                   strokeDasharray="5 3"
                 />
@@ -386,14 +386,14 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                   cy={(hotspot.yPct / 100) * level.viewBoxHeight}
                   r="10"
                   fill="#ffffff"
-                  stroke="#dc2626"
+                  stroke="#0d9488"
                   strokeWidth="2.5"
                 />
                 <circle
                   cx={(hotspot.xPct / 100) * level.viewBoxWidth}
                   cy={(hotspot.yPct / 100) * level.viewBoxHeight}
                   r="3.5"
-                  fill="#0284c7"
+                  fill="#0d9488"
                 />
               </g>
             </svg>
@@ -407,7 +407,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              aria-label="Cerrar ficha"
+              aria-label={copy.flashcardModal.close}
               className="pointer-events-auto min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white/95 text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] active:scale-[0.97] transition shadow-xs"
             >
               <X className="w-5 h-5" aria-hidden="true" />
@@ -426,12 +426,12 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
               >
                 {primaryCallout}
               </h2>
-              <p className="text-base font-medium text-[#0284c7] leading-snug">
+              <p className="text-base font-medium text-[#0d9488] leading-snug">
                 {activeItem.english}
               </p>
               {missedCount > 0 && (
                 <p className="text-xs font-mono-tech font-bold text-[#d97706] pt-0.5">
-                  Repaso prioritario · {missedCount} {missedCount === 1 ? 'fallo previo' : 'fallos previos'}
+                  {copy.flashcardModal.priorityReview(missedCount)}
                 </p>
               )}
             </div>
@@ -440,11 +440,13 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
               <button
                 type="button"
                 onClick={() => onSpeak(activeItem.variants[region].spoken, region)}
-                aria-label={`Pronunciar ${primaryCallout}`}
-                className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md bg-[#e0f2fe] border border-[#7dd3fc] text-[#0369a1] hover:bg-[#bae6fd] active:scale-[0.97] transition shrink-0"
+                aria-label={`${copy.flashcardModal.listen} ${primaryCallout}`}
+                className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
               >
                 <Volume2 className="w-4 h-4" aria-hidden="true" />
-                <span className="text-xs font-semibold whitespace-nowrap">Escuchar</span>
+                <span className="text-xs font-semibold whitespace-nowrap">
+                  {copy.flashcardModal.listen}
+                </span>
               </button>
 
               <button
@@ -453,12 +455,14 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 aria-expanded={definitionExpanded}
                 className={`min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md border text-xs font-semibold transition shrink-0 ${
                   definitionExpanded
-                    ? 'border-[#f59e0b] bg-[#fef3c7] text-[#92400e]'
-                    : 'border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0284c7] hover:text-[#0f172a]'
+                    ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f766e]'
+                    : 'border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a]'
                 }`}
               >
                 <BookText className="w-4 h-4" aria-hidden="true" />
-                <span>Definición ({definitionLang.toUpperCase()})</span>
+                <span>
+                  {copy.flashcardModal.definition} ({definitionLang.toUpperCase()})
+                </span>
               </button>
 
               {/* Manual Delete Bad Bounding Box Button (Custom Plans in Study Mode) */}
@@ -466,12 +470,14 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 <button
                   type="button"
                   onClick={() => onDeleteCallout(customCallout.id)}
-                  aria-label="Eliminar esta etiqueta del plano"
-                  title="Eliminar etiqueta errónea"
+                  aria-label="Delete this callout"
+                  title="Delete bad mask"
                   className="min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] hover:bg-[#fef2f2] active:scale-[0.97] transition shrink-0 ml-auto"
                 >
                   <Trash2 className="w-4 h-4" aria-hidden="true" />
-                  <span className="text-xs font-semibold whitespace-nowrap">Eliminar</span>
+                  <span className="text-xs font-semibold whitespace-nowrap">
+                    {copy.flashcardModal.deleteBtn}
+                  </span>
                 </button>
               )}
             </div>
@@ -485,22 +491,25 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
-                  Definición · {definitionLang === 'es' ? 'Español' : 'English (Fácil)'}
+                  {copy.definitionModal.headerTitle} ·{' '}
+                  {definitionLang === 'es'
+                    ? copy.definitionModal.langEsLabel
+                    : copy.definitionModal.langEnLabel}
                 </span>
                 <div className="flex items-center gap-1.5">
                   {definitionLang === 'es' && (
                     <button
                       type="button"
                       onClick={() => onSpeak(activeItem.definitionEs, region)}
-                      aria-label="Escuchar definición en español"
-                      className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded border border-[#cbd5e1] bg-white text-[#0284c7] hover:border-[#0284c7] transition"
+                      aria-label={copy.definitionModal.listenDefinition}
+                      className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] transition"
                     >
                       <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
                   )}
                   <div
                     role="group"
-                    aria-label="Cambiar idioma de definición"
+                    aria-label="Definition language"
                     className="flex items-center rounded bg-white p-0.5 border border-[#cbd5e1]"
                   >
                     <button
@@ -508,7 +517,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                       onClick={() => onChangeDefinitionLang('es')}
                       className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
                         definitionLang === 'es'
-                          ? 'bg-[#0284c7] text-white'
+                          ? 'bg-[#0d9488] text-white'
                           : 'text-[#64748b] hover:text-[#0f172a]'
                       }`}
                     >
@@ -519,7 +528,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                       onClick={() => onChangeDefinitionLang('en')}
                       className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
                         definitionLang === 'en'
-                          ? 'bg-[#f59e0b] text-[#0f172a]'
+                          ? 'bg-[#0f172a] text-white'
                           : 'text-[#64748b] hover:text-[#0f172a]'
                       }`}
                     >
@@ -542,14 +551,14 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
               className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
             >
               <div className="space-y-0.5">
-                <p className="text-xs font-semibold text-[#d97706]">Obra (MX / US Southwest)</p>
+                <p className="text-xs font-semibold text-[#0d9488]">Obra (MX / US Southwest)</p>
                 <p className="font-mono-tech text-base font-bold text-[#0f172a] leading-snug">
                   {obraText}
                 </p>
                 {activeItem.variants.obra.altSlang && (
                   <p className="text-sm text-[#475569] leading-snug">
-                    En obra también:{' '}
-                    <span className="font-mono-tech font-semibold text-[#b45309]">
+                    {copy.flashcardModal.alsoOnSite}{' '}
+                    <span className="font-mono-tech font-semibold text-[#0f766e]">
                       {activeItem.variants.obra.altSlang}
                     </span>
                   </p>
@@ -584,7 +593,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 </p>
                 {activeItem.variants.espana.altSlang && (
                   <p className="text-sm text-[#475569] leading-snug">
-                    Alternativa:{' '}
+                    {copy.flashcardModal.alternative}{' '}
                     <span className="font-mono-tech text-[#334155]">
                       {activeItem.variants.espana.altSlang}
                     </span>
@@ -597,7 +606,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
 
           {/* Technical Context Note */}
           <div className="space-y-1.5 pb-1">
-            <p className="text-xs font-medium text-[#64748b]">Nota técnica</p>
+            <p className="text-xs font-medium text-[#64748b]">{copy.flashcardModal.techNote}</p>
             <p className="text-sm text-[#334155] leading-relaxed">{activeItem.fieldNote}</p>
           </div>
         </div>
@@ -612,7 +621,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-semibold hover:border-[#0f172a] hover:text-[#0f172a] active:scale-[0.98] transition whitespace-nowrap"
               >
                 <ChevronLeft className="w-4 h-4" aria-hidden="true" />
-                <span>Anterior</span>
+                <span>{copy.flashcardModal.prev}</span>
               </button>
               <span className="font-mono-tech text-xs font-bold text-[#475569] px-1.5 whitespace-nowrap">
                 {index >= 0 ? index + 1 : 1}/{total}
@@ -622,7 +631,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 onClick={onNext}
                 className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-semibold hover:border-[#0f172a] hover:text-[#0f172a] active:scale-[0.98] transition whitespace-nowrap"
               >
-                <span>Siguiente</span>
+                <span>{copy.flashcardModal.next}</span>
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
@@ -635,7 +644,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
             onClick={onClose}
             className="min-h-[44px] px-5 rounded-md bg-[#0f172a] text-white text-sm font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap shrink-0"
           >
-            Cerrar
+            {copy.flashcardModal.close}
           </button>
         </div>
       </div>

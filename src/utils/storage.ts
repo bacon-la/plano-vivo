@@ -1,6 +1,7 @@
 import type {
   DefinitionLang,
   GameMode,
+  ProficiencyLevel,
   RegionCode,
 } from '../data/blueprints';
 
@@ -16,6 +17,7 @@ export interface PersistedProgress {
   missedTerms: Record<string, MissedTermRecord>;
   region: RegionCode;
   definitionLang: DefinitionLang;
+  proficiency: ProficiencyLevel;
   voiceEnabled: boolean;
   sfxEnabled: boolean;
 }
@@ -25,6 +27,7 @@ const DEFAULT_PROGRESS: PersistedProgress = {
   missedTerms: {},
   region: 'obra',
   definitionLang: 'es',
+  proficiency: 'intermediate',
   voiceEnabled: true,
   sfxEnabled: true,
 };
@@ -35,6 +38,12 @@ export function loadProgress(): PersistedProgress {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_PROGRESS };
     const parsed = JSON.parse(raw) as Partial<PersistedProgress>;
+    const proficiency: ProficiencyLevel =
+      parsed.proficiency === 'beginner' ||
+      parsed.proficiency === 'intermediate' ||
+      parsed.proficiency === 'advanced'
+        ? parsed.proficiency
+        : 'intermediate';
     return {
       highScores: parsed.highScores && typeof parsed.highScores === 'object' ? parsed.highScores : {},
       missedTerms: parsed.missedTerms && typeof parsed.missedTerms === 'object' ? parsed.missedTerms : {},
@@ -42,7 +51,13 @@ export function loadProgress(): PersistedProgress {
         parsed.region === 'obra' || parsed.region === 'formal' || parsed.region === 'espana'
           ? parsed.region
           : 'obra',
-      definitionLang: parsed.definitionLang === 'en' ? 'en' : 'es',
+      definitionLang:
+        parsed.definitionLang === 'en' || parsed.definitionLang === 'es'
+          ? parsed.definitionLang
+          : proficiency === 'beginner'
+            ? 'en'
+            : 'es',
+      proficiency,
       voiceEnabled: typeof parsed.voiceEnabled === 'boolean' ? parsed.voiceEnabled : true,
       sfxEnabled: typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : true,
     };

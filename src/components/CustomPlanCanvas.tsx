@@ -20,6 +20,8 @@ interface CustomPlanCanvasProps {
   feedback: CanvasFeedback | null;
   missedCounts: Record<string, number>;
   disabled?: boolean;
+  labelWord?: string;
+  wrongLabel?: string;
   onPreviewCallout: (callout: CustomPlanCallout) => void;
   onConfirmCallout: (callout: CustomPlanCallout) => void;
 }
@@ -52,6 +54,8 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
   feedback,
   missedCounts,
   disabled = false,
+  labelWord = 'Etiqueta',
+  wrongLabel = 'ERROR',
   onPreviewCallout,
   onConfirmCallout,
 }) => {
@@ -401,6 +405,12 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
           aria-label={`${plan.title} — ${plan.trade}`}
           className="w-full h-full max-w-6xl select-none drop-shadow-[0_1px_4px_rgba(15,23,42,0.08)]"
         >
+          <defs>
+            <filter id="custom-teal-glow" x="-20%" y="-20%" width="140%" height="140%">
+              <feDropShadow dx="0" dy="0" stdDeviation="3.5" floodColor="#14b8a6" floodOpacity="0.6" />
+            </filter>
+          </defs>
+
           {/* Crisp Drafting Sheet Base */}
           <rect
             x="0"
@@ -434,31 +444,27 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
               const isWrong = wrongTapId === callout.id;
               const hasMissHistory = (missedCounts[callout.id] ?? 0) > 0 && mode === 'estudio';
 
-              // Mask fill: opaque white while hidden; translucent emerald/cyan once solved so English text shows underneath
+              // Mask fill: opaque white while hidden; translucent green (#16a34a) once solved
               const maskFill = isFound
-                ? '#10b981'
+                ? '#16a34a'
                 : isAmberFlash
                   ? '#fef3c7'
                   : isWrong
                     ? '#fee2e2'
                     : isAimed
-                      ? mode === 'estudio'
-                        ? '#f0f9ff'
-                        : '#fffbeb'
+                      ? '#f0fdfa'
                       : '#ffffff';
 
-              const maskFillOpacity = isFound ? 0.22 : 1;
+              const maskFillOpacity = isFound ? 0.2 : 1;
 
               const strokeColor = isAmberFlash
                 ? '#f59e0b'
                 : isWrong
                   ? '#dc2626'
                   : isFound
-                    ? '#059669'
+                    ? '#16a34a'
                     : isAimed
-                      ? mode === 'estudio'
-                        ? '#0284c7'
-                        : '#dc2626'
+                      ? '#0d9488'
                       : '#64748b';
 
               const strokeWidth = (isAimed || isAmberFlash || isWrong || isFound ? 2.4 : 1.4) * uiScale;
@@ -479,7 +485,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                   aria-label={
                     mode === 'estudio' || isFound
                       ? `${formatCallout(callout, region)} (${callout.english})`
-                      : `Etiqueta ${callout.code}`
+                      : `${labelWord} ${callout.code}`
                   }
                   onPointerDown={(e) => handleCalloutPointerDown(e, callout)}
                   onKeyDown={(e) => handleCalloutKeyDown(e, callout)}
@@ -506,6 +512,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                     stroke={strokeColor}
                     strokeWidth={strokeWidth}
                     strokeDasharray={isDashed ? `${4 * uiScale} ${3 * uiScale}` : undefined}
+                    filter={isAimed && !isWrong && !isFound ? 'url(#custom-teal-glow)' : undefined}
                     className={
                       isAmberFlash
                         ? 'animate-amber-flash'
@@ -517,7 +524,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                     }
                   />
 
-                  {/* Pulsing CAD selection frame when aimed */}
+                  {/* Pulsing Teal selection frame when aimed */}
                   {isAimed && !isHolding && (
                     <rect
                       x={r.x - 4 * uiScale}
@@ -526,8 +533,8 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                       height={r.h + 8 * uiScale}
                       rx={5 * uiScale}
                       fill="none"
-                      stroke={mode === 'estudio' ? '#0284c7' : '#dc2626'}
-                      strokeWidth={2 * uiScale}
+                      stroke="#14b8a6"
+                      strokeWidth={2.2 * uiScale}
                       className="animate-aim-pulse pointer-events-none"
                     />
                   )}
@@ -547,9 +554,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                             : isWrong
                               ? '#dc2626'
                               : isAimed
-                                ? mode === 'estudio'
-                                  ? '#0284c7'
-                                  : '#dc2626'
+                                ? '#0d9488'
                                 : '#f1f5f9'
                         }
                         stroke={isAimed || isAmberFlash || isWrong ? 'none' : '#cbd5e1'}
@@ -568,7 +573,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                     </g>
                   )}
 
-                  {/* Solved reveal banner right above the translucent mask showing Spanish term */}
+                  {/* Solved reveal banner right above the translucent green mask */}
                   {isFound && (
                     <g className="pointer-events-none">
                       {(() => {
@@ -590,8 +595,8 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                               width={pillW}
                               height={pillH}
                               rx={3 * uiScale}
-                              fill="#065f46"
-                              fillOpacity="0.94"
+                              fill="#16a34a"
+                              fillOpacity="0.95"
                             />
                             <text
                               x={pillX + pillW / 2}
@@ -622,7 +627,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                     />
                   )}
 
-                  {/* 600ms Press-and-Hold Radial Progress Ring */}
+                  {/* 600ms Press-and-Hold Radial Progress Ring (Teal) */}
                   {isHolding && (
                     <g aria-hidden="true" className="pointer-events-none">
                       <circle
@@ -630,7 +635,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                         cy={r.cy}
                         r={ringR}
                         fill="#ffffff"
-                        fillOpacity="0.88"
+                        fillOpacity="0.9"
                         stroke="#cbd5e1"
                         strokeWidth={4 * uiScale}
                       />
@@ -639,7 +644,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                         cy={r.cy}
                         r={ringR}
                         fill="none"
-                        stroke={mode === 'estudio' ? '#0284c7' : '#dc2626'}
+                        stroke="#0d9488"
                         strokeWidth={4 * uiScale}
                         strokeLinecap="round"
                         strokeDasharray={ringCirc}
@@ -653,13 +658,13 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
             })}
           </g>
 
-          {/* Floating Aim / Preview Tag */}
+          {/* Floating Aim / Preview Tag (Teal) */}
           {aimedCallout && aimedRect && !feedback && (
             (() => {
               const label =
                 mode === 'estudio'
                   ? formatCallout(aimedCallout, region)
-                  : `Etiqueta ${aimedCallout.code}`;
+                  : `${labelWord} ${aimedCallout.code}`;
               const trimmed = label.length > 34 ? `${label.slice(0, 33)}…` : label;
               const estWidth = Math.max(92, trimmed.length * 7.4 + 22) * uiScale;
               const tagH = 24 * uiScale;
@@ -681,8 +686,8 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                     height={tagH}
                     rx={4 * uiScale}
                     fill="#0f172a"
-                    stroke={mode === 'estudio' ? '#0284c7' : '#dc2626'}
-                    strokeWidth={1.6 * uiScale}
+                    stroke="#0d9488"
+                    strokeWidth={1.8 * uiScale}
                   />
                   <text
                     x="0"
@@ -699,7 +704,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
             })()
           )}
 
-          {/* Floating Feedback Callout */}
+          {/* Floating Feedback Callout (Green correct, Red wrong) */}
           {feedback && feedbackRect && (
             <g
               key={feedback.nonce}
@@ -715,7 +720,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                 width={80 * uiScale}
                 height={24 * uiScale}
                 rx={4 * uiScale}
-                fill={feedback.type === 'correct' ? '#059669' : '#dc2626'}
+                fill={feedback.type === 'correct' ? '#16a34a' : '#dc2626'}
               />
               <text
                 x="0"
@@ -725,7 +730,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                 fontSize={11.5 * uiScale}
                 fill="#ffffff"
               >
-                {feedback.type === 'correct' ? `+${feedback.pointsDelta ?? 100}` : 'ERROR'}
+                {feedback.type === 'correct' ? `+${feedback.pointsDelta ?? 100}` : wrongLabel}
               </text>
             </g>
           )}
