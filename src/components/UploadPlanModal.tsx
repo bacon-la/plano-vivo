@@ -3,7 +3,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Crop,
+  FileText,
   FileUp,
+  Image as ImageIcon,
   KeyRound,
   Loader2,
   Maximize,
@@ -20,6 +22,7 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 interface UploadPlanModalProps {
   hasApiKey: boolean;
+  initialFile?: File | null;
   onOpenSettings: () => void;
   onPlanCreated: (plan: CustomPlanDeck) => void;
   onClose: () => void;
@@ -62,6 +65,7 @@ function deriveSheetCode(trade: TradeTag, title: string): string {
 
 export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
   hasApiKey,
+  initialFile = null,
   onOpenSettings,
   onPlanCreated,
   onClose,
@@ -98,7 +102,9 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
   const [scanning, setScanning] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+  const pdfInputRef = useRef<HTMLInputElement | null>(null);
+  const loadedInitialFileRef = useRef<File | null>(null);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -154,72 +160,86 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
     }
   }, []);
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+  const loadFile = useCallback(
+    async (file: File) => {
+      setErrorMsg(null);
+      setFileName(file.name);
+      setDeckTitle((prev) => (prev.trim() ? prev : deriveTitleFromFilename(file.name)));
 
-    setErrorMsg(null);
-    setFileName(file.name);
-    if (!deckTitle.trim()) {
-      setDeckTitle(deriveTitleFromFilename(file.name));
-    }
+      if (pdfTaskRef.current) {
+        pdfTaskRef.current.destroy().catch(() => {});
+        pdfTaskRef.current = null;
+      }
+      pdfDocRef.current = null;
+      setPdfPageCount(0);
+      setPdfPageNum(1);
 
-    if (pdfTaskRef.current) {
-      pdfTaskRef.current.destroy().catch(() => {});
-      pdfTaskRef.current = null;
-    }
-    pdfDocRef.current = null;
-    setPdfPageCount(0);
-    setPdfPageNum(1);
+      const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      if (isPdf) {
+        setRenderingFile(true);
+        try {
+          const buffer = await file.arrayBuffer();
+          const loadingTask = pdfjsLib.getDocument({ data: buffer });
+          pdfTaskRef.current = loadingTask;
+          const doc = await loadingTask.promise;
+          pdfDocRef.current = doc;
+          setPdfPageCount(doc.numPages);
+          setPdfPageNum(1);
+          await renderPdfPage(doc, 1);
+        } catch {
+          setRenderingFile(false);
+          setErrorMsg(
+            'No se pudo leer el archivo PDF. Verifica que no esté protegido con contraseña.'
+          );
+        }
+        return;
+      }
 
-    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
-    if (isPdf) {
+      if (!file.type.startsWith('image/')) {
+        setErrorMsg('Selecciona una imagen (foto/captura) o un archivo PDF.');
+        return;
+      }
+
       setRenderingFile(true);
       try {
-        const buffer = await file.arrayBuffer();
-        const loadingTask = pdfjsLib.getDocument({ data: buffer });
-        pdfTaskRef.current = loadingTask;
-        const doc = await loadingTask.promise;
-        pdfDocRef.current = doc;
-        setPdfPageCount(doc.numPages);
-        setPdfPageNum(1);
-        await renderPdfPage(doc, 1);
+        const dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => reject(new Error('Error al leer la imagen.'));
+          reader.readAsDataURL(file);
+        });
+
+        const dims = await new Promise<{ w: number; h: number }>((resolve, reject) => {
+          const img = new Image();
+          img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
+          img.onerror = () => reject(new Error('Imagen no válida.'));
+          img.src = dataUrl;
+        });
+
+        setSourceImageUrl(dataUrl);
+        setSourceDims(dims);
+        setCrop({ x: 0.06, y: 0.06, w: 0.88, h: 0.88 });
       } catch {
+        setErrorMsg('No se pudo abrir esta imagen. Prueba con PNG o JPG.');
+      } finally {
         setRenderingFile(false);
-        setErrorMsg('No se pudo leer el archivo PDF. Verifica que no esté protegido con contraseña.');
       }
-      return;
-    }
+    },
+    [renderPdfPage]
+  );
 
-    if (!file.type.startsWith('image/')) {
-      setErrorMsg('Selecciona un archivo PDF, PNG o JPG.');
-      return;
-    }
+  // Auto-load a file shared directly into PlanoVivo (e.g. from Google Photos Share Target)
+  useEffect(() => {
+    if (!initialFile || loadedInitialFileRef.current === initialFile) return;
+    loadedInitialFileRef.current = initialFile;
+    void loadFile(initialFile);
+  }, [initialFile, loadFile]);
 
-    setRenderingFile(true);
-    try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Error al leer la imagen.'));
-        reader.readAsDataURL(file);
-      });
-
-      const dims = await new Promise<{ w: number; h: number }>((resolve, reject) => {
-        const img = new Image();
-        img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
-        img.onerror = () => reject(new Error('Imagen no válida.'));
-        img.src = dataUrl;
-      });
-
-      setSourceImageUrl(dataUrl);
-      setSourceDims(dims);
-      setCrop({ x: 0.06, y: 0.06, w: 0.88, h: 0.88 });
-    } catch {
-      setErrorMsg('No se pudo abrir esta imagen. Prueba con PNG o JPG.');
-    } finally {
-      setRenderingFile(false);
-    }
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    await loadFile(file);
   };
 
   const handleChangePdfPage = async (nextPage: number) => {
@@ -460,59 +480,102 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
             </div>
           )}
 
-          {/* Hidden File Input */}
+          {/* Dedicated Hidden Inputs: Strictly image/* for native Photo Picker + application/pdf for PDFs */}
           <input
-            ref={fileInputRef}
+            ref={photoInputRef}
             type="file"
-            accept="application/pdf,image/png,image/jpeg,image/webp"
+            accept="image/*"
+            onChange={handleFileChange}
+            className="hidden"
+          />
+          <input
+            ref={pdfInputRef}
+            type="file"
+            accept="application/pdf"
             onChange={handleFileChange}
             className="hidden"
           />
 
-          {/* Step 1: File Picker / Loaded Sheet Stage */}
+          {/* Step 1: Dedicated Photo & PDF Pickers / Loaded Sheet Stage */}
           {!sourceImageUrl ? (
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={renderingFile}
-              className="w-full min-h-[190px] cad-paper-bg rounded-md border-2 border-dashed border-[#94a3b8] hover:border-[#0284c7] p-6 flex flex-col items-center justify-center gap-2.5 text-center transition"
-            >
-              {renderingFile ? (
-                <>
-                  <Loader2 className="w-7 h-7 text-[#0284c7] animate-spin" aria-hidden="true" />
-                  <p className="font-mono-tech text-xs font-bold text-[#0f172a]">
-                    Renderizando plano...
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div className="w-11 h-11 rounded-md border border-[#cbd5e1] bg-white flex items-center justify-center text-[#0284c7]">
-                    <FileUp className="w-5 h-5" aria-hidden="true" />
-                  </div>
-                  <div className="space-y-1">
-                    <p className="text-sm font-semibold text-[#0f172a]">
-                      Seleccionar plano PDF o captura (PNG / JPG)
-                    </p>
-                    <p className="text-xs text-[#64748b] max-w-md">
-                      Sube una hoja de planos de construcción o una foto/captura de un detalle.
-                      Luego podrás recortar un solo detalle para mejores etiquetas.
-                    </p>
-                  </div>
-                </>
-              )}
-            </button>
+            renderingFile ? (
+              <div className="w-full min-h-[190px] cad-paper-bg rounded-md border-2 border-dashed border-[#94a3b8] p-6 flex flex-col items-center justify-center gap-2.5 text-center">
+                <Loader2 className="w-7 h-7 text-[#0d9488] animate-spin" aria-hidden="true" />
+                <p className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                  Renderizando plano...
+                </p>
+              </div>
+            ) : (
+              <div className="w-full cad-paper-bg rounded-md border border-[#cbd5e1] p-4 sm:p-5 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {/* Button 1: Strictly image/* -> Android Native Photo Picker / Google Photos */}
+                  <button
+                    type="button"
+                    onClick={() => photoInputRef.current?.click()}
+                    disabled={renderingFile}
+                    className="group min-h-[124px] rounded-md border-2 border-[#0d9488] bg-white hover:bg-[#f0fdfa] p-4 flex flex-col items-center justify-center gap-2 text-center active:scale-[0.99] transition shadow-xs"
+                  >
+                    <div className="w-11 h-11 rounded-md border border-[#99f6e4] bg-[#f0fdfa] flex items-center justify-center text-[#0d9488] group-hover:bg-[#ccfbf1] transition">
+                      <ImageIcon className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="font-mono-tech text-xs sm:text-sm font-bold text-[#0f172a]">
+                        From Photos / Gallery
+                      </p>
+                      <p className="text-[11px] text-[#475569] leading-snug">
+                        Screenshots, camera photos &amp; Google Photos
+                      </p>
+                    </div>
+                  </button>
+
+                  {/* Button 2: Strictly application/pdf -> Device File Browser for PDF Plan Sets */}
+                  <button
+                    type="button"
+                    onClick={() => pdfInputRef.current?.click()}
+                    disabled={renderingFile}
+                    className="group min-h-[124px] rounded-md border-2 border-[#cbd5e1] bg-white hover:border-[#0284c7] hover:bg-[#f0f9ff] p-4 flex flex-col items-center justify-center gap-2 text-center active:scale-[0.99] transition shadow-xs"
+                  >
+                    <div className="w-11 h-11 rounded-md border border-[#bae6fd] bg-[#f0f9ff] flex items-center justify-center text-[#0284c7] group-hover:bg-[#e0f2fe] transition">
+                      <FileText className="w-5 h-5" aria-hidden="true" />
+                    </div>
+                    <div className="space-y-0.5">
+                      <p className="font-mono-tech text-xs sm:text-sm font-bold text-[#0f172a]">
+                        From PDF Plan Set
+                      </p>
+                      <p className="text-[11px] text-[#475569] leading-snug">
+                        Single or multi-page PDF construction sheets
+                      </p>
+                    </div>
+                  </button>
+                </div>
+
+                <p className="text-center text-[11px] text-[#64748b]">
+                  Crop a single detail after loading for the cleanest auto-masks.
+                </p>
+              </div>
+            )
           ) : (
             <div className="space-y-2.5">
               {/* Top Controls Bar above Cropper */}
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
+                <div className="flex items-center gap-1.5 min-w-0">
                   <button
                     type="button"
                     disabled={scanning || renderingFile}
-                    onClick={() => fileInputRef.current?.click()}
-                    className="min-h-[36px] px-2.5 rounded-md border border-[#cbd5e1] bg-white text-xs font-medium text-[#334155] hover:border-[#0284c7] hover:text-[#0f172a] transition whitespace-nowrap"
+                    onClick={() => photoInputRef.current?.click()}
+                    className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-xs font-medium text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a] transition whitespace-nowrap"
                   >
-                    Cambiar archivo
+                    <ImageIcon className="w-3.5 h-3.5 text-[#0d9488]" aria-hidden="true" />
+                    <span>Photo</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={scanning || renderingFile}
+                    onClick={() => pdfInputRef.current?.click()}
+                    className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-xs font-medium text-[#334155] hover:border-[#0284c7] hover:text-[#0f172a] transition whitespace-nowrap"
+                  >
+                    <FileText className="w-3.5 h-3.5 text-[#0284c7]" aria-hidden="true" />
+                    <span>PDF</span>
                   </button>
 
                   {pdfPageCount > 1 && (

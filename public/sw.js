@@ -1,4 +1,6 @@
-const CACHE_NAME = 'planovivo-shell-v1';
+const CACHE_NAME = 'planovivo-shell-v2';
+const SHARED_CACHE_NAME = 'planovivo-shared-file';
+const SHARED_FILE_KEY = '/plano-vivo/_shared-plan';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
@@ -24,7 +26,7 @@ self.addEventListener('activate', (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((key) => key !== CACHE_NAME)
+            .filter((key) => key !== CACHE_NAME && key !== SHARED_CACHE_NAME)
             .map((key) => caches.delete(key))
         )
       )
@@ -34,10 +36,44 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  const url = new URL(request.url);
+
+  // Intercept Web Share Target POST uploads (e.g. shared directly from Google Photos)
+  if (request.method === 'POST' && url.pathname.endsWith('/share-target')) {
+    event.respondWith(
+      (async () => {
+        try {
+          const formData = await request.formData();
+          const file = formData.get('plan_file');
+          const sharedTitle = formData.get('title');
+
+          if (file && typeof file !== 'string') {
+            const cache = await caches.open(SHARED_CACHE_NAME);
+            const headers = new Headers({
+              'Content-Type': file.type || 'application/octet-stream',
+            });
+            if (file.name) {
+              headers.set('X-File-Name', encodeURIComponent(file.name));
+            }
+            if (typeof sharedTitle === 'string' && sharedTitle.trim()) {
+              headers.set('X-Shared-Title', encodeURIComponent(sharedTitle.trim()));
+            }
+            await cache.put(
+              SHARED_FILE_KEY,
+              new Response(file, { status: 200, headers })
+            );
+            return Response.redirect('/plano-vivo/?shared=1', 303);
+          }
+        } catch {
+          // Fall through to app root if share payload could not be parsed
+        }
+        return Response.redirect('/plano-vivo/', 303);
+      })()
+    );
+    return;
+  }
 
   if (request.method !== 'GET') return;
-
-  const url = new URL(request.url);
 
   // Navigation requests: network-first with cached app shell fallback
   if (request.mode === 'navigate') {

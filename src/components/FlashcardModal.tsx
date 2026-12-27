@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BookText, ChevronLeft, ChevronRight, Trash2, Volume2, X } from 'lucide-react';
 import {
   formatCallout,
@@ -12,6 +12,7 @@ import {
 } from '../data/blueprints';
 import type { CustomPlanCallout, CustomPlanDeck } from '../utils/customPlansDb';
 import { getUiCopy } from '../utils/i18n';
+import { stopSpeaking } from '../utils/speech';
 
 interface FlashcardModalProps {
   /** Built-in SVG sheet mode */
@@ -24,6 +25,7 @@ interface FlashcardModalProps {
   region: RegionCode;
   definitionLang: DefinitionLang;
   proficiency: ProficiencyLevel;
+  autoReadEnabled: boolean;
   missedCount: number;
   allowDeckNavigation?: boolean;
   onChangeDefinitionLang: (lang: DefinitionLang) => void;
@@ -204,6 +206,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   region,
   definitionLang,
   proficiency,
+  autoReadEnabled,
   missedCount,
   allowDeckNavigation = true,
   onChangeDefinitionLang,
@@ -217,8 +220,19 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   const activeItem = customCallout ?? hotspot;
   const [definitionExpanded, setDefinitionExpanded] = useState(true);
   const definitionSectionRef = useRef<HTMLDivElement | null>(null);
+  const onSpeakSpanishRef = useRef(onSpeakSpanish);
+  onSpeakSpanishRef.current = onSpeakSpanish;
+  const onSpeakEnglishRef = useRef(onSpeakEnglish);
+  onSpeakEnglishRef.current = onSpeakEnglish;
+
   const copy = getUiCopy(proficiency, direction);
   const isEsToEn = direction === 'es-en';
+  const targetLang: DefinitionLang = isEsToEn ? 'en' : 'es';
+
+  const handleClose = useCallback(() => {
+    stopSpeaking();
+    onClose();
+  }, [onClose]);
 
   const builtInViewBox = useMemo(
     () => (level && hotspot ? computeBuiltInCroppedViewBox(level, hotspot) : ''),
@@ -234,7 +248,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        onClose();
+        handleClose();
       } else if (allowDeckNavigation && e.key === 'ArrowLeft' && onPrev) {
         e.preventDefault();
         onPrev();
@@ -245,7 +259,41 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [allowDeckNavigation, onClose, onNext, onPrev]);
+  }, [allowDeckNavigation, handleClose, onNext, onPrev]);
+
+  // Cancel any active speech synthesis when the modal unmounts
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+    };
+  }, []);
+
+  const activeItemId = activeItem?.id ?? null;
+  const activeDefEs = activeItem?.definitionEs ?? '';
+  const activeDefEn = activeItem?.definitionEn ?? '';
+
+  // Target-language auto-read: speak on open, card flip, or switch to target-language definition
+  useEffect(() => {
+    stopSpeaking();
+    if (!activeItemId || !definitionExpanded || !autoReadEnabled) return;
+    if (definitionLang !== targetLang) return;
+
+    if (direction === 'es-en') {
+      onSpeakEnglishRef.current(activeDefEn);
+    } else {
+      onSpeakSpanishRef.current(activeDefEs, region);
+    }
+  }, [
+    activeItemId,
+    activeDefEs,
+    activeDefEn,
+    definitionExpanded,
+    definitionLang,
+    targetLang,
+    direction,
+    region,
+    autoReadEnabled,
+  ]);
 
   if (!activeItem) return null;
 
@@ -282,13 +330,22 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
     });
   };
 
+  const handleReplayDefinition = () => {
+    stopSpeaking();
+    if (definitionLang === 'es') {
+      onSpeakSpanish(activeItem.definitionEs, region);
+    } else {
+      onSpeakEnglish(activeItem.definitionEn);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="flashcard-term-title"
-      onClick={onClose}
+      onClick={handleClose}
     >
       <div
         className="w-full sm:max-w-lg max-h-[88dvh] sm:max-h-[85vh] flex flex-col rounded-t-xl sm:rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
@@ -415,7 +472,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
             </span>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleClose}
               aria-label={copy.flashcardModal.close}
               className="pointer-events-auto min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white/95 text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] active:scale-[0.97] transition shadow-xs"
             >
@@ -551,56 +608,57 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                     ? copy.definitionModal.langEsLabel
                     : copy.definitionModal.langEnLabel}
                 </span>
-                <div className="flex items-center gap-1.5">
+                <div
+                  role="group"
+                  aria-label="Definition language"
+                  className="flex items-center rounded bg-white p-0.5 border border-[#cbd5e1]"
+                >
                   <button
                     type="button"
-                    onClick={() =>
+                    onClick={() => onChangeDefinitionLang('es')}
+                    className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
                       definitionLang === 'es'
-                        ? onSpeakSpanish(activeItem.definitionEs, region)
-                        : onSpeakEnglish(activeItem.definitionEn)
-                    }
-                    aria-label={
-                      definitionLang === 'es'
-                        ? copy.definitionModal.listenDefinitionEs
-                        : copy.definitionModal.listenDefinitionEn
-                    }
-                    className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] transition"
+                        ? 'bg-[#0d9488] text-white'
+                        : 'text-[#64748b] hover:text-[#0f172a]'
+                    }`}
                   >
-                    <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    ES
                   </button>
-                  <div
-                    role="group"
-                    aria-label="Definition language"
-                    className="flex items-center rounded bg-white p-0.5 border border-[#cbd5e1]"
+                  <button
+                    type="button"
+                    onClick={() => onChangeDefinitionLang('en')}
+                    className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                      definitionLang === 'en'
+                        ? 'bg-[#0f172a] text-white'
+                        : 'text-[#64748b] hover:text-[#0f172a]'
+                    }`}
                   >
-                    <button
-                      type="button"
-                      onClick={() => onChangeDefinitionLang('es')}
-                      className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
-                        definitionLang === 'es'
-                          ? 'bg-[#0d9488] text-white'
-                          : 'text-[#64748b] hover:text-[#0f172a]'
-                      }`}
-                    >
-                      ES
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onChangeDefinitionLang('en')}
-                      className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
-                        definitionLang === 'en'
-                          ? 'bg-[#0f172a] text-white'
-                          : 'text-[#64748b] hover:text-[#0f172a]'
-                      }`}
-                    >
-                      EN
-                    </button>
-                  </div>
+                    EN
+                  </button>
                 </div>
               </div>
-              <p className="text-sm sm:text-base text-[#1e293b] leading-relaxed">
-                {activeDefinition}
-              </p>
+              <div className="flex items-start gap-2.5">
+                <p className="flex-1 text-sm sm:text-base text-[#1e293b] leading-relaxed">
+                  {activeDefinition}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleReplayDefinition}
+                  aria-label={
+                    definitionLang === 'es'
+                      ? copy.definitionModal.listenDefinitionEs
+                      : copy.definitionModal.listenDefinitionEn
+                  }
+                  title={
+                    definitionLang === 'es'
+                      ? copy.definitionModal.listenDefinitionEs
+                      : copy.definitionModal.listenDefinitionEn
+                  }
+                  className="min-h-[36px] min-w-[36px] mt-0.5 flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                >
+                  <Volume2 className="w-4 h-4" aria-hidden="true" />
+                </button>
+              </div>
             </div>
           )}
 
@@ -709,7 +767,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
 
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="min-h-[44px] px-5 rounded-md bg-[#0f172a] text-white text-sm font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap shrink-0"
           >
             {copy.flashcardModal.close}

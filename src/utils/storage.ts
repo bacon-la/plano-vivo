@@ -51,6 +51,7 @@ export interface PersistedProgress {
   proficiency: ProficiencyLevel;
   voiceEnabled: boolean;
   sfxEnabled: boolean;
+  autoReadDefinitions: boolean;
 }
 
 const DEFAULT_PROGRESS: PersistedProgress = {
@@ -61,6 +62,7 @@ const DEFAULT_PROGRESS: PersistedProgress = {
   proficiency: 'intermediate',
   voiceEnabled: true,
   sfxEnabled: true,
+  autoReadDefinitions: true,
 };
 
 export function loadProgress(): PersistedProgress {
@@ -91,6 +93,8 @@ export function loadProgress(): PersistedProgress {
       proficiency,
       voiceEnabled: typeof parsed.voiceEnabled === 'boolean' ? parsed.voiceEnabled : true,
       sfxEnabled: typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : true,
+      autoReadDefinitions:
+        typeof parsed.autoReadDefinitions === 'boolean' ? parsed.autoReadDefinitions : true,
     };
   } catch {
     return { ...DEFAULT_PROGRESS };

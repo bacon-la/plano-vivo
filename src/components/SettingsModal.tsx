@@ -10,6 +10,7 @@ import {
   KeyRound,
   Languages,
   Trash2,
+  Volume2,
   X,
 } from 'lucide-react';
 import {
@@ -31,10 +32,12 @@ interface SettingsModalProps {
   proficiency: ProficiencyLevel;
   region: RegionCode;
   definitionLang: DefinitionLang;
+  autoReadDefinitions: boolean;
   onChangeDirection: (direction: LearningDirection) => void;
   onChangeProficiency: (level: ProficiencyLevel) => void;
   onChangeRegion: (region: RegionCode) => void;
   onChangeDefinitionLang: (lang: DefinitionLang) => void;
+  onChangeAutoReadDefinitions: (enabled: boolean) => void;
   onClose: () => void;
   onKeyChanged?: (hasKey: boolean) => void;
 }
@@ -100,10 +103,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   proficiency,
   region,
   definitionLang,
+  autoReadDefinitions,
   onChangeDirection,
   onChangeProficiency,
   onChangeRegion,
   onChangeDefinitionLang,
+  onChangeAutoReadDefinitions,
   onClose,
   onKeyChanged,
 }) => {
@@ -409,6 +414,47 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   ? 'Se ajusta automáticamente al cambiar tu nivel, o puedes elegirlo aquí.'
                   : 'Auto-adjusts with your proficiency level, or override anytime here.'}
               </p>
+            </div>
+          </section>
+
+          {/* 2B. AUTO-READ DEFINITIONS TOGGLE */}
+          <section className="pt-3 border-t border-[#e2e8f0]">
+            <div className="flex items-center justify-between gap-3 rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-3.5 py-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <Volume2 className="w-4 h-4 text-[#0d9488] mt-0.5 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                    {isEsMenu ? 'Leer definiciones automáticamente' : 'Auto-read definitions'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#475569] leading-snug">
+                    {isEsMenu
+                      ? direction === 'es-en'
+                        ? 'Lee en voz alta (en-US) cuando la definición está en inglés.'
+                        : 'Lee en voz alta (es-MX) cuando la definición está en español.'
+                      : direction === 'es-en'
+                        ? 'Automatically reads definitions aloud (en-US) when shown in English.'
+                        : 'Automatically reads definitions aloud (es-MX) when shown in Spanish.'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={autoReadDefinitions}
+                aria-label={isEsMenu ? 'Leer definiciones automáticamente' : 'Auto-read definitions'}
+                onClick={() => onChangeAutoReadDefinitions(!autoReadDefinitions)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 ${
+                  autoReadDefinitions ? 'bg-[#0d9488]' : 'bg-[#cbd5e1]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                    autoReadDefinitions ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
             </div>
           </section>
 

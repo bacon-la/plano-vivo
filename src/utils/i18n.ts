@@ -228,8 +228,8 @@ export function getUiCopy(
             ? 'Modo Rápido · Sprint de 60 segundos'
             : 'Timed Mode · 60-Second Sprint',
           timedSubtitle: menuIsEs
-            ? '5 vidas · Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 1 vida y 2s.'
-            : '5 hearts · Tap to preview, hold 0.6s or tap Confirm · Wrong answer costs 1 heart & 2s.',
+            ? '3 vidas · Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 1 vida y 2s.'
+            : '3 hearts · Tap to preview, hold 0.6s or tap Confirm · Wrong answer costs 1 heart & 2s.',
           startSprint: menuIsEs ? 'Iniciar Sprint (60s)' : 'Start Sprint (60s)',
           emptyCustomPlan: menuIsEs
             ? 'Este plano ya no tiene etiquetas activas.'
@@ -266,8 +266,8 @@ export function getUiCopy(
             ? 'Modo Rápido · Sprint de 60 segundos'
             : 'Timed Mode · 60-Second Sprint',
           timedSubtitle: menuIsEs
-            ? '5 vidas · Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 1 vida y 2s.'
-            : '5 hearts · Tap to preview, hold 0.6s or tap Confirm · Wrong answer costs 1 heart & 2s.',
+            ? '3 vidas · Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 1 vida y 2s.'
+            : '3 hearts · Tap to preview, hold 0.6s or tap Confirm · Wrong answer costs 1 heart & 2s.',
           startSprint: menuIsEs ? 'Iniciar Sprint (60s)' : 'Start Sprint (60s)',
           emptyCustomPlan: menuIsEs
             ? 'Este plano ya no tiene etiquetas activas.'

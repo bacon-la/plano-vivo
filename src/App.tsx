@@ -68,7 +68,7 @@ import {
 } from './utils/storage';
 
 const RAPIDO_DURATION_SEC = 60;
-const MAX_LIVES = 5;
+const MAX_LIVES = 3;
 
 type ActiveSource =
   | { kind: 'builtin'; levelId: LevelId }
@@ -99,6 +99,7 @@ export default function App() {
   const [customPlans, setCustomPlans] = useState<CustomPlanDeck[]>([]);
   const [showMyPlansMenu, setShowMyPlansMenu] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [pendingSharedFile, setPendingSharedFile] = useState<File | null>(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [hasApiKey, setHasApiKey] = useState<boolean>(() => hasStoredApiKey());
   const myPlansDropdownRef = useRef<HTMLDivElement | null>(null);
@@ -114,6 +115,80 @@ export default function App() {
     getAllCustomPlans().then((plans) => {
       if (active) setCustomPlans(plans);
     });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Auto-open shared images/PDFs sent via Android Web Share Target (?shared=1)
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('shared') !== '1') return;
+
+    let active = true;
+
+    const consumeSharedPlan = async () => {
+      try {
+        if ('caches' in window) {
+          const cache = await window.caches.open('planovivo-shared-file');
+          const cachedResponse = await cache.match('/plano-vivo/_shared-plan');
+          if (cachedResponse) {
+            const contentType =
+              cachedResponse.headers.get('Content-Type') || 'image/jpeg';
+            const rawFileName = cachedResponse.headers.get('X-File-Name');
+            const rawTitle = cachedResponse.headers.get('X-Shared-Title');
+
+            const blob = await cachedResponse.blob();
+            await cache.delete('/plano-vivo/_shared-plan');
+
+            const inferredExt =
+              contentType === 'application/pdf'
+                ? 'pdf'
+                : contentType.includes('png')
+                  ? 'png'
+                  : contentType.includes('webp')
+                    ? 'webp'
+                    : 'jpg';
+
+            let fileName = `shared-plan.${inferredExt}`;
+            if (rawFileName) {
+              try {
+                fileName = decodeURIComponent(rawFileName);
+              } catch {
+                fileName = rawFileName;
+              }
+            } else if (rawTitle) {
+              try {
+                const cleaned = decodeURIComponent(rawTitle).trim();
+                if (cleaned) fileName = `${cleaned}.${inferredExt}`;
+              } catch {
+                // Keep default filename
+              }
+            }
+
+            const file = new File([blob], fileName, {
+              type: blob.type || contentType,
+            });
+
+            if (active) {
+              setPendingSharedFile(file);
+              setShowUploadModal(true);
+              setShowDirectionOnboarding(false);
+            }
+          }
+        }
+      } catch {
+        // Ignore cache access errors
+      } finally {
+        params.delete('shared');
+        const nextSearch = params.toString();
+        const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ''}${window.location.hash}`;
+        window.history.replaceState(null, '', cleanUrl);
+      }
+    };
+
+    void consumeSharedPlan();
     return () => {
       active = false;
     };
@@ -411,6 +486,7 @@ export default function App() {
 
   const handlePlanCreated = (plan: CustomPlanDeck) => {
     setCustomPlans((prev) => [plan, ...prev.filter((p) => p.id !== plan.id)]);
+    setPendingSharedFile(null);
     setShowUploadModal(false);
     handleSelectCustomPlan(plan, 'identificar');
   };
@@ -510,6 +586,19 @@ export default function App() {
     });
   }, []);
 
+  const handleChangeAutoReadDefinitions = useCallback((enabled: boolean) => {
+    if (!enabled) stopSpeaking();
+    setProgress((prev) => {
+      if (prev.autoReadDefinitions === enabled) return prev;
+      const updated: PersistedProgress = {
+        ...prev,
+        autoReadDefinitions: enabled,
+      };
+      saveProgress(updated);
+      return updated;
+    });
+  }, []);
+
   const handleToggleAudio = () => {
     const nextEnabled = !progress.voiceEnabled;
     if (!nextEnabled) stopSpeaking();
@@ -557,7 +646,14 @@ export default function App() {
         setAimedId(item.id);
         setFlashcardItemId(item.id);
         if (progressRef.current.sfxEnabled) playTapSound();
-        speakTargetIfEnabled(item);
+        const targetDefLang: DefinitionLang = directionRef.current === 'es-en' ? 'en' : 'es';
+        const willAutoReadDef =
+          progressRef.current.voiceEnabled &&
+          progressRef.current.autoReadDefinitions &&
+          progressRef.current.definitionLang === targetDefLang;
+        if (!willAutoReadDef) {
+          speakTargetIfEnabled(item);
+        }
         return;
       }
 
@@ -745,7 +841,15 @@ export default function App() {
         setFlashcardItemId(nextItem.id);
       }
       if (progressRef.current.sfxEnabled) playTapSound();
-      speakTargetIfEnabled(nextItem);
+      const targetDefLang: DefinitionLang = directionRef.current === 'es-en' ? 'en' : 'es';
+      const willAutoReadDef =
+        keepModalOpen &&
+        progressRef.current.voiceEnabled &&
+        progressRef.current.autoReadDefinitions &&
+        progressRef.current.definitionLang === targetDefLang;
+      if (!willAutoReadDef) {
+        speakTargetIfEnabled(nextItem);
+      }
     },
     [activeItems, studyIndex, speakTargetIfEnabled]
   );
@@ -1005,7 +1109,7 @@ export default function App() {
       </header>
 
       {/* ================================================================= */}
-      {/* HUD SUB-BAR: Mobile Sheet Tabs + Mode Switcher + 5-Heart Metrics  */}
+      {/* HUD SUB-BAR: Mobile Sheet Tabs + Mode Switcher + 3-Heart Metrics  */}
       {/* ================================================================= */}
       <div className="w-full border-b border-[#e2e8f0] bg-[#f8fafc] shrink-0 z-20">
         <div className="mx-auto max-w-7xl px-2.5 sm:px-5 py-1.5 sm:py-2 space-y-1.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
@@ -1151,7 +1255,7 @@ export default function App() {
               })}
             </div>
 
-            {/* Clean Unboxed CAD Tabular HUD Metrics (with 5-Heart Lives in Quiz & Timed) */}
+            {/* Clean Unboxed CAD Tabular HUD Metrics (with 3-Heart Lives in Quiz & Timed) */}
             <div className="flex items-center justify-end gap-2 sm:gap-3 font-mono-tech text-xs text-[#334155]">
               {mode === 'estudio' ? (
                 <div className="flex items-center gap-2 text-[#475569] min-w-0">
@@ -1204,7 +1308,7 @@ export default function App() {
                       </>
                     )}
 
-                    {/* 5-Heart Lives Display (Active in BOTH Quiz and Timed modes) */}
+                    {/* 3-Heart Lives Display (Active in BOTH Quiz and Timed modes) */}
                     <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
                     <span
                       className="inline-flex items-center gap-0.5"
@@ -1216,7 +1320,7 @@ export default function App() {
                           className={`w-3.5 h-3.5 transition-colors ${
                             idx < lives
                               ? 'fill-[#dc2626] text-[#dc2626]'
-                              : 'text-[#cbd5e1]'
+                              : 'fill-none text-[#cbd5e1]'
                           }`}
                           aria-hidden="true"
                         />
@@ -1549,11 +1653,15 @@ export default function App() {
           region={region}
           definitionLang={definitionLang}
           proficiency={proficiency}
+          autoReadEnabled={progress.voiceEnabled && progress.autoReadDefinitions}
           showTranslationTitle={mode === 'estudio'}
           onChangeDefinitionLang={handleChangeDefinitionLang}
           onSpeakSpanish={(text, r) => speakSpanish(text, r ?? region)}
           onSpeakEnglish={(text) => speakEnglish(text)}
-          onClose={() => setDefinitionItemId(null)}
+          onClose={() => {
+            stopSpeaking();
+            setDefinitionItemId(null);
+          }}
         />
       )}
 
@@ -1567,6 +1675,7 @@ export default function App() {
           region={region}
           definitionLang={definitionLang}
           proficiency={proficiency}
+          autoReadEnabled={progress.voiceEnabled && progress.autoReadDefinitions}
           missedCount={missedCountsMap[flashcardItem.id] ?? 0}
           allowDeckNavigation={mode === 'estudio'}
           onChangeDefinitionLang={handleChangeDefinitionLang}
@@ -1577,7 +1686,10 @@ export default function App() {
           }
           onPrev={mode === 'estudio' ? () => stepStudy(-1, true) : undefined}
           onNext={mode === 'estudio' ? () => stepStudy(1, true) : undefined}
-          onClose={() => setFlashcardItemId(null)}
+          onClose={() => {
+            stopSpeaking();
+            setFlashcardItemId(null);
+          }}
         />
       )}
 
@@ -1611,9 +1723,13 @@ export default function App() {
       {showUploadModal && (
         <UploadPlanModal
           hasApiKey={hasApiKey}
+          initialFile={pendingSharedFile}
           onOpenSettings={() => setShowSettingsModal(true)}
           onPlanCreated={handlePlanCreated}
-          onClose={() => setShowUploadModal(false)}
+          onClose={() => {
+            setPendingSharedFile(null);
+            setShowUploadModal(false);
+          }}
         />
       )}
 
@@ -1623,10 +1739,12 @@ export default function App() {
           proficiency={proficiency}
           region={region}
           definitionLang={definitionLang}
+          autoReadDefinitions={progress.autoReadDefinitions}
           onChangeDirection={handleChangeDirection}
           onChangeProficiency={handleChangeProficiency}
           onChangeRegion={handleSelectRegion}
           onChangeDefinitionLang={handleChangeDefinitionLang}
+          onChangeAutoReadDefinitions={handleChangeAutoReadDefinitions}
           onKeyChanged={(ready) => setHasApiKey(ready)}
           onClose={() => setShowSettingsModal(false)}
         />
