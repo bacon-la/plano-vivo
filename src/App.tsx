@@ -13,6 +13,7 @@ import {
   Layers,
   Play,
   Plus,
+  RefreshCw,
   RotateCcw,
   Settings,
   Trash2,
@@ -85,6 +86,7 @@ import {
 } from './utils/storage';
 
 const RAPIDO_DURATION_SEC = 60;
+const REGION_CYCLE_ORDER: RegionCode[] = ['obra', 'formal', 'espana'];
 
 type ActiveSource =
   | { kind: 'builtin'; levelId: LevelId }
@@ -871,6 +873,36 @@ export default function App() {
       return updated;
     });
   }, []);
+
+  const handleCycleRegion = useCallback(() => {
+    const currentIdx = REGION_CYCLE_ORDER.indexOf(progressRef.current.region);
+    const nextRegion = REGION_CYCLE_ORDER[(currentIdx + 1) % REGION_CYCLE_ORDER.length];
+
+    setProgress((prev) => {
+      const updated: PersistedProgress = { ...prev, region: nextRegion };
+      saveProgress(updated);
+      return updated;
+    });
+
+    if (!progressRef.current.voiceEnabled) return;
+    stopSpeaking();
+
+    if (mode === 'estudio') {
+      if (aimedItem && directionRef.current !== 'es-en') {
+        speakSpanish(aimedItem.variants[nextRegion].spoken, nextRegion);
+      }
+      return;
+    }
+
+    if (
+      activeTarget &&
+      (directionRef.current === 'en-es' ||
+        (directionRef.current === 'bilingual' &&
+          progressRef.current.bilingualQuizStyle !== 'function-test'))
+    ) {
+      speakSpanish(activeTarget.variants[nextRegion].spoken, nextRegion);
+    }
+  }, [mode, aimedItem, activeTarget]);
 
   const handleChangeDefinitionLang = useCallback((nextLang: DefinitionLang) => {
     setProgress((prev) => {
@@ -2009,10 +2041,35 @@ export default function App() {
                         </span>
                       )}
                     </div>
-                    <p className="text-[11px] sm:text-xs text-[#64748b] truncate">
-                      {isCustomActive ? copy.prompt.labelWord : copy.prompt.pointWord}{' '}
-                      {aimedItem.code} ({studyIndex + 1}/{activeItems.length})
-                    </p>
+                    <div className="flex items-center gap-1.5 flex-wrap text-[11px] sm:text-xs text-[#64748b]">
+                      <span className="truncate">
+                        {isCustomActive ? copy.prompt.labelWord : copy.prompt.pointWord}{' '}
+                        {aimedItem.code} ({studyIndex + 1}/{activeItems.length})
+                      </span>
+                      {direction !== 'es-en' && (
+                        <>
+                          <span aria-hidden="true">·</span>
+                          <button
+                            type="button"
+                            onClick={handleCycleRegion}
+                            aria-label={
+                              interfaceLang === 'es'
+                                ? `Variante regional: ${REGION_META[region].shortLabel}. Toca para cambiar.`
+                                : `Regional variant: ${REGION_META[region].shortLabel}. Tap to cycle.`
+                            }
+                            title={
+                              interfaceLang === 'es'
+                                ? 'Cambiar variante: Obra → Formal → España'
+                                : 'Cycle variant: Obra → Formal → España'
+                            }
+                            className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 font-mono-tech text-[10px] sm:text-[11px] font-semibold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
+                          >
+                            <span>{REGION_META[region].shortLabel}</span>
+                            <RefreshCw className="w-2.5 h-2.5 text-[#0d9488] shrink-0" aria-hidden="true" />
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -2226,6 +2283,26 @@ export default function App() {
                       </button>
                     </div>
 
+                    {/* Quick Regional Variant Cycle Pill (Obra → Formal → España) */}
+                    <button
+                      type="button"
+                      onClick={handleCycleRegion}
+                      aria-label={
+                        interfaceLang === 'es'
+                          ? `Variante regional: ${REGION_META[region].shortLabel}. Toca para cambiar.`
+                          : `Regional variant: ${REGION_META[region].shortLabel}. Tap to cycle.`
+                      }
+                      title={
+                        interfaceLang === 'es'
+                          ? 'Cambiar variante: Obra → Formal → España'
+                          : 'Cycle variant: Obra → Formal → España'
+                      }
+                      className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 font-mono-tech text-[10px] sm:text-[11px] font-semibold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
+                    >
+                      <span>{REGION_META[region].shortLabel}</span>
+                      <RefreshCw className="w-2.5 h-2.5 text-[#0d9488] shrink-0" aria-hidden="true" />
+                    </button>
+
                     {isPrioritizedReview && (
                       <span className="font-mono-tech text-[11px] text-[#d97706] font-bold">
                         · {copy.prompt.reviewBadge}
@@ -2255,12 +2332,31 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <div className="flex items-center gap-2 text-xs text-[#64748b]">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-[#64748b]">
                     <span>{isCustomActive ? copy.prompt.findCustom : copy.prompt.findOnPlan}</span>
                     <span aria-hidden="true">·</span>
-                    <span className="font-medium text-[#334155]">
-                      {direction === 'es-en' ? 'EN (US)' : REGION_META[region].shortLabel}
-                    </span>
+                    {direction === 'es-en' ? (
+                      <span className="font-medium text-[#334155]">EN (US)</span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={handleCycleRegion}
+                        aria-label={
+                          interfaceLang === 'es'
+                            ? `Variante regional: ${REGION_META[region].shortLabel}. Toca para cambiar.`
+                            : `Regional variant: ${REGION_META[region].shortLabel}. Tap to cycle.`
+                        }
+                        title={
+                          interfaceLang === 'es'
+                            ? 'Cambiar variante: Obra → Formal → España'
+                            : 'Cycle variant: Obra → Formal → España'
+                        }
+                        className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 font-mono-tech text-[11px] font-semibold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
+                      >
+                        <span>{REGION_META[region].shortLabel}</span>
+                        <RefreshCw className="w-3 h-3 text-[#0d9488] shrink-0" aria-hidden="true" />
+                      </button>
+                    )}
                     {isPrioritizedReview && (
                       <>
                         <span aria-hidden="true">·</span>
