@@ -48,6 +48,225 @@ interface TransformState {
   ty: number;
 }
 
+const CHAR_WIDTH_FACTOR = 0.56;
+const REVEAL_LINE_HEIGHT = 1.14;
+
+function wrapTextToLines(text: string, maxCharsPerLine: number): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  const limit = Math.max(4, Math.floor(maxCharsPerLine));
+  const lines: string[] = [];
+  let current = '';
+
+  const pushLongWord = (word: string) => {
+    let rem = word;
+    while (rem.length > limit) {
+      lines.push(`${rem.slice(0, Math.max(1, limit - 1))}-`);
+      rem = rem.slice(Math.max(1, limit - 1));
+    }
+    current = rem;
+  };
+
+  for (const word of words) {
+    if (!current) {
+      if (word.length <= limit) {
+        current = word;
+      } else {
+        pushLongWord(word);
+      }
+    } else if (current.length + 1 + word.length <= limit) {
+      current = `${current} ${word}`;
+    } else {
+      lines.push(current);
+      if (word.length <= limit) {
+        current = word;
+      } else {
+        pushLongWord(word);
+      }
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+interface SingleRevealLayout {
+  stacked: false;
+  lines: string[];
+  fontSize: number;
+  lineHeightPx: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  cx: number;
+  cy: number;
+}
+
+interface StackedRevealLayout {
+  stacked: true;
+  enLines: string[];
+  esLines: string[];
+  fontSize: number;
+  lineHeightPx: number;
+  groupGap: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  cx: number;
+  cy: number;
+}
+
+type RevealLayout = SingleRevealLayout | StackedRevealLayout;
+
+function computeRevealLayout(
+  r: { x: number; y: number; w: number; h: number; cx: number; cy: number },
+  vw: number,
+  vh: number,
+  isBilingual: boolean,
+  primaryText: string,
+  secondaryText: string
+): RevealLayout {
+  const padX = 4;
+  const padY = 3;
+
+  if (!isBilingual) {
+    const cleanText = primaryText.trim();
+    const maxFont = Math.min(34, Math.max(18, r.h * 0.72));
+    const minFont = 13.5;
+
+    // Step 1: Find the largest proportional font size that wraps cleanly inside the exact box
+    for (let fs = maxFont; fs >= minFont; fs -= 0.5) {
+      const availW = Math.max(24, r.w - padX * 2);
+      const maxChars = availW / (fs * CHAR_WIDTH_FACTOR);
+      const lines = wrapTextToLines(cleanText, maxChars);
+      const maxLineLen = Math.max(1, ...lines.map((l) => l.length));
+      const estW = maxLineLen * fs * CHAR_WIDTH_FACTOR;
+      const estH = lines.length * fs * REVEAL_LINE_HEIGHT;
+
+      if (estW <= availW + 1 && estH <= r.h - padY * 2 + 1) {
+        return {
+          stacked: false,
+          lines,
+          fontSize: fs,
+          lineHeightPx: fs * REVEAL_LINE_HEIGHT,
+          x: r.x,
+          y: r.y,
+          w: r.w,
+          h: r.h,
+          cx: r.cx,
+          cy: r.cy,
+        };
+      }
+    }
+
+    // Step 2: If the raw scan box is unusually small/flat, expand modestly at minFont so nothing truncates
+    const fs = minFont;
+    const lineHeightPx = fs * REVEAL_LINE_HEIGHT;
+    const idealW = Math.max(
+      r.w,
+      Math.min(vw * 0.36, Math.sqrt(Math.max(1, cleanText.length) * fs * CHAR_WIDTH_FACTOR * lineHeightPx * 2.2) + padX * 2)
+    );
+    const lines = wrapTextToLines(cleanText, Math.max(6, (idealW - padX * 2) / (fs * CHAR_WIDTH_FACTOR)));
+    const maxLineLen = Math.max(1, ...lines.map((l) => l.length));
+    const boxW = Math.min(vw - 8, Math.max(r.w, maxLineLen * fs * CHAR_WIDTH_FACTOR + padX * 2 + 4));
+    const boxH = Math.min(vh - 8, Math.max(r.h, lines.length * lineHeightPx + padY * 2 + 2));
+    const boxX = Math.min(vw - boxW - 4, Math.max(4, r.cx - boxW / 2));
+    const boxY = Math.min(vh - boxH - 4, Math.max(4, r.cy - boxH / 2));
+
+    return {
+      stacked: false,
+      lines,
+      fontSize: fs,
+      lineHeightPx,
+      x: boxX,
+      y: boxY,
+      w: boxW,
+      h: boxH,
+      cx: boxX + boxW / 2,
+      cy: boxY + boxH / 2,
+    };
+  }
+
+  // Bilingual stacked EN + ES layout
+  const cleanEn = primaryText.trim();
+  const cleanEs = secondaryText.trim();
+  const maxFont = Math.min(26, Math.max(15, r.h * 0.42));
+  const minFont = 11.5;
+
+  for (let fs = maxFont; fs >= minFont; fs -= 0.5) {
+    const availW = Math.max(28, r.w - padX * 2);
+    const maxChars = availW / (fs * CHAR_WIDTH_FACTOR);
+    const enLines = wrapTextToLines(cleanEn, maxChars);
+    const esLines = wrapTextToLines(cleanEs, maxChars);
+    const maxLineLen = Math.max(
+      1,
+      ...enLines.map((l) => l.length),
+      ...esLines.map((l) => l.length)
+    );
+    const lineHeightPx = fs * REVEAL_LINE_HEIGHT;
+    const groupGap = fs * 0.28;
+    const estW = maxLineLen * fs * CHAR_WIDTH_FACTOR;
+    const estH = (enLines.length + esLines.length) * lineHeightPx + groupGap;
+
+    if (estW <= availW + 1 && estH <= r.h - padY * 2 + 1) {
+      return {
+        stacked: true,
+        enLines,
+        esLines,
+        fontSize: fs,
+        lineHeightPx,
+        groupGap,
+        x: r.x,
+        y: r.y,
+        w: r.w,
+        h: r.h,
+        cx: r.cx,
+        cy: r.cy,
+      };
+    }
+  }
+
+  const fs = minFont;
+  const lineHeightPx = fs * REVEAL_LINE_HEIGHT;
+  const groupGap = fs * 0.28;
+  const totalChars = Math.max(cleanEn.length, cleanEs.length);
+  const idealW = Math.max(
+    r.w,
+    Math.min(vw * 0.4, Math.sqrt(Math.max(1, totalChars) * fs * CHAR_WIDTH_FACTOR * lineHeightPx * 2.5) + padX * 2)
+  );
+  const maxChars = Math.max(6, (idealW - padX * 2) / (fs * CHAR_WIDTH_FACTOR));
+  const enLines = wrapTextToLines(cleanEn, maxChars);
+  const esLines = wrapTextToLines(cleanEs, maxChars);
+  const maxLineLen = Math.max(
+    1,
+    ...enLines.map((l) => l.length),
+    ...esLines.map((l) => l.length)
+  );
+  const boxW = Math.min(vw - 8, Math.max(r.w, maxLineLen * fs * CHAR_WIDTH_FACTOR + padX * 2 + 4));
+  const boxH = Math.min(
+    vh - 8,
+    Math.max(r.h, (enLines.length + esLines.length) * lineHeightPx + groupGap + padY * 2 + 2)
+  );
+  const boxX = Math.min(vw - boxW - 4, Math.max(4, r.cx - boxW / 2));
+  const boxY = Math.min(vh - boxH - 4, Math.max(4, r.cy - boxH / 2));
+
+  return {
+    stacked: true,
+    enLines,
+    esLines,
+    fontSize: fs,
+    lineHeightPx,
+    groupGap,
+    x: boxX,
+    y: boxY,
+    w: boxW,
+    h: boxH,
+    cx: boxX + boxW / 2,
+    cy: boxY + boxH / 2,
+  };
+}
+
 export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
   plan,
   mode,
@@ -471,9 +690,12 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
             preserveAspectRatio="none"
           />
 
-          {/* Auto-Masked Callout Overlays */}
+          {/* Auto-Masked Callout Overlays (render solved green boxes on top so multi-line text is never occluded) */}
           <g>
-            {plan.callouts.map((callout) => {
+            {[
+              ...plan.callouts.filter((c) => !(mode === 'identificar' && foundIds.has(c.id))),
+              ...plan.callouts.filter((c) => mode === 'identificar' && foundIds.has(c.id)),
+            ].map((callout) => {
               const r = getBoxRect(callout);
               const isAimed = aimedId === callout.id;
               const isHolding = holdingId === callout.id;
@@ -483,9 +705,10 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
               const isWrong = wrongTapId === callout.id;
               const hasMissHistory = (missedCounts[callout.id] ?? 0) > 0 && mode === 'estudio';
 
-              // Mask fill: opaque white while hidden; opaque light-green pill when solved so target translation replaces raw scan cleanly
+              // Mask fill: 100% opaque white while hidden; 100% opaque light-green (#ecfdf5) when solved
+              // so the original English scan text underneath is completely hidden
               const maskFill = isFound
-                ? '#f0fdf4'
+                ? '#ecfdf5'
                 : isAmberFlash
                   ? '#fef3c7'
                   : isWrong
@@ -493,8 +716,6 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                     : isAimed
                       ? '#f0fdfa'
                       : '#ffffff';
-
-              const maskFillOpacity = isFound ? 0.98 : 1;
 
               const strokeColor = isAmberFlash
                 ? '#f59e0b'
@@ -516,7 +737,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
               const badgeW = 24 * uiScale;
               const badgeH = 16 * uiScale;
 
-              // Compute target-language revealed translation directly over the callout coordinates
+              // Compute full target-language revealed translation (never truncated)
               const spanishTerm = formatCallout(callout, region);
               const isBilingualReveal = direction === 'bilingual';
               const singleRevealText =
@@ -524,61 +745,16 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                   ? callout.english
                   : spanishTerm;
 
-              // Auto-fit revealed light-green box so text is crisp and never clipped
-              const revealLayout = (() => {
-                if (!isFound) return null;
-                if (isBilingualReveal) {
-                  const enText =
-                    callout.english.length > 26
-                      ? `${callout.english.slice(0, 25)}…`
-                      : callout.english;
-                  const esText =
-                    spanishTerm.length > 26 ? `${spanishTerm.slice(0, 25)}…` : spanishTerm;
-                  const maxChars = Math.max(enText.length, esText.length);
-                  const fontSize = (maxChars > 20 ? 8.2 : 9.2) * uiScale;
-                  const neededW = Math.max(r.w, maxChars * fontSize * 0.63 + 14 * uiScale);
-                  const neededH = Math.max(r.h, fontSize * 2.75 + 8 * uiScale);
-                  const boxW = Math.min(vw - 8, neededW);
-                  const boxH = Math.min(vh - 8, neededH);
-                  const boxX = Math.min(vw - boxW - 4, Math.max(4, r.cx - boxW / 2));
-                  const boxY = Math.min(vh - boxH - 4, Math.max(4, r.cy - boxH / 2));
-                  return {
-                    stacked: true as const,
-                    enText,
-                    esText,
-                    fontSize,
-                    x: boxX,
-                    y: boxY,
-                    w: boxW,
-                    h: boxH,
-                    cx: boxX + boxW / 2,
-                    cy: boxY + boxH / 2,
-                  };
-                }
-
-                const text =
-                  singleRevealText.length > 30
-                    ? `${singleRevealText.slice(0, 29)}…`
-                    : singleRevealText;
-                const fontSize = (text.length > 22 ? 9 : 10.2) * uiScale;
-                const neededW = Math.max(r.w, text.length * fontSize * 0.63 + 16 * uiScale);
-                const neededH = Math.max(r.h, fontSize * 1.9 + 6 * uiScale);
-                const boxW = Math.min(vw - 8, neededW);
-                const boxH = Math.min(vh - 8, neededH);
-                const boxX = Math.min(vw - boxW - 4, Math.max(4, r.cx - boxW / 2));
-                const boxY = Math.min(vh - boxH - 4, Math.max(4, r.cy - boxH / 2));
-                return {
-                  stacked: false as const,
-                  text,
-                  fontSize,
-                  x: boxX,
-                  y: boxY,
-                  w: boxW,
-                  h: boxH,
-                  cx: boxX + boxW / 2,
-                  cy: boxY + boxH / 2,
-                };
-              })();
+              const revealLayout = isFound
+                ? computeRevealLayout(
+                    r,
+                    vw,
+                    vh,
+                    isBilingualReveal,
+                    isBilingualReveal ? callout.english : singleRevealText,
+                    spanishTerm
+                  )
+                : null;
 
               return (
                 <g
@@ -607,7 +783,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                     fill="transparent"
                   />
 
-                  {/* Opaque white mask while unrevealed, or crisp green-bordered light-green translation pill when solved */}
+                  {/* 100% opaque white mask while hidden, or 100% opaque light-green translation box when solved */}
                   <rect
                     x={revealLayout ? revealLayout.x : r.x}
                     y={revealLayout ? revealLayout.y : r.y}
@@ -615,7 +791,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                     height={revealLayout ? revealLayout.h : r.h}
                     rx={3.5 * uiScale}
                     fill={maskFill}
-                    fillOpacity={maskFillOpacity}
+                    fillOpacity={1}
                     stroke={strokeColor}
                     strokeWidth={strokeWidth}
                     strokeDasharray={isDashed ? `${4 * uiScale} ${3 * uiScale}` : undefined}
@@ -680,43 +856,89 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                     </g>
                   )}
 
-                  {/* Revealed Target-Language Translation directly inside the green-bordered mask */}
+                  {/* Revealed Multi-Line Auto-Scaled Target-Language Translation inside solid opaque green box */}
                   {isFound && revealLayout && (
                     <g className="pointer-events-none">
                       {revealLayout.stacked ? (
-                        <>
-                          <text
-                            x={revealLayout.cx}
-                            y={revealLayout.cy - revealLayout.fontSize * 0.28}
-                            textAnchor="middle"
-                            className="font-mono-tech font-bold"
-                            fontSize={revealLayout.fontSize}
-                            fill="#0f172a"
-                          >
-                            {revealLayout.enText}
-                          </text>
-                          <text
-                            x={revealLayout.cx}
-                            y={revealLayout.cy + revealLayout.fontSize * 0.92}
-                            textAnchor="middle"
-                            className="font-mono-tech font-bold"
-                            fontSize={revealLayout.fontSize}
-                            fill="#0f766e"
-                          >
-                            {revealLayout.esText}
-                          </text>
-                        </>
+                        (() => {
+                          const totalH =
+                            (revealLayout.enLines.length + revealLayout.esLines.length) *
+                              revealLayout.lineHeightPx +
+                            revealLayout.groupGap;
+                          const startTop = revealLayout.cy - totalH / 2;
+                          const baselineOffset = revealLayout.fontSize * 0.84;
+
+                          return (
+                            <>
+                              <text
+                                x={revealLayout.cx}
+                                textAnchor="middle"
+                                className="font-bold"
+                                fontSize={revealLayout.fontSize}
+                                fill="#0f172a"
+                              >
+                                {revealLayout.enLines.map((line, idx) => (
+                                  <tspan
+                                    key={`en-${idx}`}
+                                    x={revealLayout.cx}
+                                    y={startTop + idx * revealLayout.lineHeightPx + baselineOffset}
+                                  >
+                                    {line}
+                                  </tspan>
+                                ))}
+                              </text>
+                              <text
+                                x={revealLayout.cx}
+                                textAnchor="middle"
+                                className="font-bold"
+                                fontSize={revealLayout.fontSize}
+                                fill="#065f46"
+                              >
+                                {revealLayout.esLines.map((line, idx) => (
+                                  <tspan
+                                    key={`es-${idx}`}
+                                    x={revealLayout.cx}
+                                    y={
+                                      startTop +
+                                      revealLayout.enLines.length * revealLayout.lineHeightPx +
+                                      revealLayout.groupGap +
+                                      idx * revealLayout.lineHeightPx +
+                                      baselineOffset
+                                    }
+                                  >
+                                    {line}
+                                  </tspan>
+                                ))}
+                              </text>
+                            </>
+                          );
+                        })()
                       ) : (
-                        <text
-                          x={revealLayout.cx}
-                          y={revealLayout.cy + revealLayout.fontSize * 0.36}
-                          textAnchor="middle"
-                          className="font-mono-tech font-bold"
-                          fontSize={revealLayout.fontSize}
-                          fill="#14532d"
-                        >
-                          {revealLayout.text}
-                        </text>
+                        (() => {
+                          const totalH = revealLayout.lines.length * revealLayout.lineHeightPx;
+                          const startTop = revealLayout.cy - totalH / 2;
+                          const baselineOffset = revealLayout.fontSize * 0.84;
+
+                          return (
+                            <text
+                              x={revealLayout.cx}
+                              textAnchor="middle"
+                              className="font-bold"
+                              fontSize={revealLayout.fontSize}
+                              fill="#064e3b"
+                            >
+                              {revealLayout.lines.map((line, idx) => (
+                                <tspan
+                                  key={`ln-${idx}`}
+                                  x={revealLayout.cx}
+                                  y={startTop + idx * revealLayout.lineHeightPx + baselineOffset}
+                                >
+                                  {line}
+                                </tspan>
+                              ))}
+                            </text>
+                          );
+                        })()
                       )}
                     </g>
                   )}
