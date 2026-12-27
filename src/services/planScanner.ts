@@ -58,6 +58,10 @@ interface RawGeminiCallout {
   espana?: unknown;
   definitionEs?: unknown;
   definitionEn?: unknown;
+  specDecodedEs?: unknown;
+  specDecodedEn?: unknown;
+  whyItMattersEs?: unknown;
+  whyItMattersEn?: unknown;
   fieldNote?: unknown;
 }
 
@@ -86,7 +90,7 @@ function clampCoord(val: unknown): number | null {
 
 function buildScannerPrompt(trade: TradeTag): string {
   return [
-    `You are an expert bilingual architectural & construction plan reader specializing in ${trade} drawings.`,
+    `You are an expert bilingual architectural & construction plan reader specializing in ${trade} drawings and trade onboarding.`,
     'Inspect this construction blueprint detail image and extract ALL readable English construction callout labels, component names, and material notes.',
     '',
     'CRITICAL RULES:',
@@ -97,9 +101,11 @@ function buildScannerPrompt(trade: TradeTag): string {
     '   - `obra`: Mexican & US Southwest jobsite Spanish (include natural article like "el/la" when appropriate).',
     '   - `formal`: Standard architectural & engineering LatAm Spanish.',
     '   - `espana`: Peninsular Spain (España) construction terminology.',
-    '5. Provide `definitionEs` (one clear, concise practical jobsite sentence in Spanish) and `definitionEn` (same concise 1-sentence definition in English).',
-    '6. Provide `fieldNote` (a brief 1-sentence jobsite or code tip in Spanish).',
-    '7. Limit to the most useful distinct callout labels (up to 20 max) with no overlapping duplicate boxes.',
+    '5. Provide `definitionEs` (one clear, concise practical jobsite sentence in Spanish explaining what it is or does) and `definitionEn` (same concise 1-sentence definition in English).',
+    '6. Provide `specDecodedEs` and `specDecodedEn`: unpack any drafting abbreviations, material specs, or code shorthand in the callout (e.g., `16" O.C.`, `5/8" Type X`, `A.F.F.`, `T&P relief`, `3/4" CLT`, `UL` assembly numbers, `Simpson A34`, `#4 @ 12"`) into plain, practical language grounded in real residential/commercial construction practice. Keep it concise and easy to read on a phone. If the callout is just a simple noun with no drafting shorthand or material spec, return an empty string `""`.',
+    '7. Provide `whyItMattersEs` and `whyItMattersEn`: a concise, direct 1-sentence field consequence or code reason explaining WHY this component or spec is required on the jobsite (e.g., moisture drainage, fire rating, structural load transfer, safety, or passing inspection). Ground it in real residential/commercial construction practice.',
+    '8. Provide `fieldNote` (a brief 1-sentence practical jobsite or code tip in Spanish).',
+    '9. Limit to the most useful distinct callout labels (up to 20 max) with no overlapping duplicate boxes.',
   ].join('\n');
 }
 
@@ -137,12 +143,40 @@ const RESPONSE_SCHEMA = {
         type: 'STRING',
         description: 'Clear 1-sentence jobsite definition in English.',
       },
+      specDecodedEs: {
+        type: 'STRING',
+        description: 'Plain-language Spanish breakdown of any drafting shorthand, material spec, or code callout; empty string "" if simple noun.',
+      },
+      specDecodedEn: {
+        type: 'STRING',
+        description: 'Plain-language English breakdown of any drafting shorthand, material spec, or code callout; empty string "" if simple noun.',
+      },
+      whyItMattersEs: {
+        type: 'STRING',
+        description: 'Concise 1-sentence Spanish field consequence or code reason explaining why this spec/component is required on site.',
+      },
+      whyItMattersEn: {
+        type: 'STRING',
+        description: 'Concise 1-sentence English field consequence or code reason explaining why this spec/component is required on site.',
+      },
       fieldNote: {
         type: 'STRING',
         description: 'Brief 1-sentence practical jobsite note in Spanish.',
       },
     },
-    required: ['box_2d', 'english', 'obra', 'formal', 'espana', 'definitionEs', 'definitionEn'],
+    required: [
+      'box_2d',
+      'english',
+      'obra',
+      'formal',
+      'espana',
+      'definitionEs',
+      'definitionEn',
+      'specDecodedEs',
+      'specDecodedEn',
+      'whyItMattersEs',
+      'whyItMattersEn',
+    ],
   },
 };
 
@@ -285,10 +319,18 @@ export async function scanPlanImage(
       typeof item.definitionEn === 'string' && item.definitionEn.trim()
         ? item.definitionEn.trim()
         : `Construction detail or specification called out on the sheet (${english}).`;
+    const specDecodedEs =
+      typeof item.specDecodedEs === 'string' ? item.specDecodedEs.trim() : '';
+    const specDecodedEn =
+      typeof item.specDecodedEn === 'string' ? item.specDecodedEn.trim() : '';
+    const whyItMattersEs =
+      typeof item.whyItMattersEs === 'string' ? item.whyItMattersEs.trim() : '';
+    const whyItMattersEn =
+      typeof item.whyItMattersEn === 'string' ? item.whyItMattersEn.trim() : '';
     const fieldNote =
       typeof item.fieldNote === 'string' && item.fieldNote.trim()
         ? item.fieldNote.trim()
-        : `Nota extraída del plano (${trade}): "${english}".`;
+        : whyItMattersEs || `Nota extraída del plano (${trade}): "${english}".`;
 
     const variants: Record<RegionCode, TermVariant> = {
       obra: toTermVariant(obraStr, formalStr || english),
@@ -304,6 +346,10 @@ export async function scanPlanImage(
       english,
       definitionEs: defEs,
       definitionEn: defEn,
+      specDecodedEs,
+      specDecodedEn,
+      whyItMattersEs,
+      whyItMattersEn,
       fieldNote,
     });
   }

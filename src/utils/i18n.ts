@@ -1,4 +1,9 @@
-import type { LearningDirection, LevelId, ProficiencyLevel } from '../data/blueprints';
+import type {
+  InterfaceLang,
+  LearningDirection,
+  LevelId,
+  ProficiencyLevel,
+} from '../data/blueprints';
 
 export interface UiCopy {
   /** True when menus, tabs, settings, and instructions are in Spanish */
@@ -26,12 +31,29 @@ export interface UiCopy {
     labelUnitSingular: string;
     labelUnitPlural: string;
     partUnitPlural: string;
+    practiceProject: string;
+    practiceProjectSubtitle: string;
+    yourProjects: string;
+    startNewProject: string;
+    newProjectPlaceholder: string;
+    createProject: string;
+    cancel: string;
+    sheetUnitSingular: string;
+    sheetUnitPlural: string;
+    emptyProjectTitle: (name: string) => string;
+    emptyProjectSubtitle: string;
+    fromPhotos: string;
+    fromPhotosSub: string;
+    fromPdf: string;
+    fromPdfSub: string;
+    deleteSheet: string;
+    deleteProject: string;
   };
   hud: {
-    pts: string;
-    streak: string;
-    record: string;
-    livesAria: (n: number) => string;
+    progressAria: (done: number, total: number) => string;
+    accuracyLabel: string;
+    accuracyAria: (pct: number) => string;
+    missedDrillBadge: string;
   };
   prompt: {
     findOnPlan: string;
@@ -47,6 +69,9 @@ export interface UiCopy {
     definition: string;
     listen: string;
     viewCard: string;
+    seeWhyItMatters: string;
+    planReadingLabel: string;
+    planReadingTargetFallback: string;
     prev: string;
     next: string;
     correctPrefix: string;
@@ -62,22 +87,21 @@ export interface UiCopy {
   };
   summary: {
     timeUp: string;
-    gameOver: string;
     planComplete: string;
-    newRecord: string;
-    score: string;
-    best: string;
+    drillComplete: string;
+    newBest: string;
+    mastered: string;
     accuracy: string;
-    taps: string;
-    bestStreak: string;
-    inARow: string;
+    firstTry: string;
+    bestAccuracy: string;
+    completionsLabel: (n: number) => string;
     missedHeader: string;
+    missedTapHint: string;
     cleanRound: string;
-    playAgain: string;
+    practiceMissed: (count: number) => string;
     repeatSheet: string;
     nextPlan: string;
     firstSheet: string;
-    openStudy: string;
   };
   definitionModal: {
     headerTitle: string;
@@ -99,6 +123,8 @@ export interface UiCopy {
     spanishEquivalents: string;
     alsoOnSite: string;
     alternative: string;
+    specDecodedTitle: string;
+    whyItMattersTitle: string;
     techNote: string;
     prev: string;
     next: string;
@@ -108,43 +134,40 @@ export interface UiCopy {
 
 export function getUiCopy(
   proficiency: ProficiencyLevel,
-  direction: LearningDirection = 'en-es'
+  direction: LearningDirection = 'en-es',
+  interfaceLang?: InterfaceLang
 ): UiCopy {
-  // EN -> ES:
-  //   Beginner:     menus EN, prompts EN (only target term ES)
-  //   Intermediate: menus EN, prompts ES
-  //   Advanced:     menus ES, prompts ES
-  // ES -> EN (exact mirror):
-  //   Principiante: menus ES, prompts ES (only target term EN)
-  //   Intermedio:   menus ES, prompts EN
-  //   Avanzado:     menus EN, prompts EN
-  // BILINGUAL (Bilingual Apprentice):
-  //   Clean EN/bilingual UI chrome with both EN & ES terms shown side-by-side
+  // Decoupled Interface Language controls ALL menus, buttons, feedback, and explanation UI
+  // regardless of the active Quiz Focus (Plan Reading, EN->ES, ES->EN, or Bilingual Apprentice).
   const menuIsEs =
-    direction === 'bilingual'
-      ? false
-      : direction === 'en-es'
-        ? proficiency === 'advanced'
-        : proficiency !== 'advanced';
+    interfaceLang !== undefined
+      ? interfaceLang === 'es'
+      : direction === 'bilingual' || direction === 'plan-reading'
+        ? false
+        : direction === 'en-es'
+          ? proficiency === 'advanced'
+          : proficiency !== 'advanced';
   const promptIsEs =
-    direction === 'bilingual'
-      ? false
-      : direction === 'en-es'
-        ? proficiency !== 'beginner'
-        : proficiency === 'beginner';
+    interfaceLang !== undefined
+      ? interfaceLang === 'es'
+      : direction === 'bilingual' || direction === 'plan-reading'
+        ? false
+        : direction === 'en-es'
+          ? proficiency !== 'beginner'
+          : proficiency === 'beginner';
 
   return {
     menuIsEs,
     promptIsEs,
     levelTabLabels: menuIsEs
       ? {
-          'estructura-techo': 'MEP',
+          'estructura-techo': 'Estructuración',
           plomeria: 'Plomería',
           electricidad: 'Eléctrico',
           'cuarto-mecanico': 'Mecánico',
         }
       : {
-          'estructura-techo': 'MEP',
+          'estructura-techo': 'Framing',
           plomeria: 'Plumbing',
           electricidad: 'Electrical',
           'cuarto-mecanico': 'Mech Room',
@@ -178,15 +201,33 @@ export function getUiCopy(
           labelUnitSingular: 'etiqueta',
           labelUnitPlural: 'etiquetas',
           partUnitPlural: 'piezas',
+          practiceProject: 'Proyecto de Práctica',
+          practiceProjectSubtitle: '4 planos genéricos integrados',
+          yourProjects: 'Tus Proyectos',
+          startNewProject: 'Nuevo Proyecto',
+          newProjectPlaceholder: 'Ej. Remodelación McDougall',
+          createProject: 'Crear',
+          cancel: 'Cancelar',
+          sheetUnitSingular: 'plano',
+          sheetUnitPlural: 'planos',
+          emptyProjectTitle: (name) => `Aún no hay planos en "${name}"`,
+          emptyProjectSubtitle:
+            'Sube una foto o página PDF de tu proyecto para escanear y practicar sus notas sin conexión.',
+          fromPhotos: 'Desde Fotos / Galería',
+          fromPhotosSub: 'Capturas, cámara y Google Photos',
+          fromPdf: 'Desde Planos PDF',
+          fromPdfSub: 'Hojas PDF de una o varias páginas',
+          deleteSheet: 'Eliminar plano',
+          deleteProject: 'Eliminar proyecto',
         }
       : {
           myPlans: 'My Plans',
-          uploadPlan: 'Subir Plano',
+          uploadPlan: 'Upload Plan',
           savedOfflineTitle: 'Saved offline plans',
           uploadNew: '+ Upload new',
           noCustomPlansLine1: 'No custom plans uploaded yet.',
           noCustomPlansLine2:
-            'Use + Subir Plano to turn any PDF sheet or detail screenshot into an offline playable deck.',
+            'Use + Upload Plan to turn any PDF sheet or detail screenshot into an offline playable deck.',
           settingsLabel: 'Settings',
           audioMute: 'Mute voice and sounds',
           audioUnmute: 'Unmute voice and sounds',
@@ -194,19 +235,37 @@ export function getUiCopy(
           labelUnitSingular: 'callout',
           labelUnitPlural: 'callouts',
           partUnitPlural: 'parts',
+          practiceProject: 'Practice Project',
+          practiceProjectSubtitle: '4 built-in trade sheets',
+          yourProjects: 'Your Projects',
+          startNewProject: 'Start New Project',
+          newProjectPlaceholder: 'e.g. McDougall Remodel',
+          createProject: 'Create',
+          cancel: 'Cancel',
+          sheetUnitSingular: 'sheet',
+          sheetUnitPlural: 'sheets',
+          emptyProjectTitle: (name) => `No plans in "${name}" yet`,
+          emptyProjectSubtitle:
+            'Upload a photo or PDF sheet from this job to scan and drill its callouts offline.',
+          fromPhotos: 'From Photos / Gallery',
+          fromPhotosSub: 'Screenshots, camera & Google Photos',
+          fromPdf: 'From PDF Plan Set',
+          fromPdfSub: 'Single or multi-page PDF sheets',
+          deleteSheet: 'Delete sheet',
+          deleteProject: 'Delete project',
         },
     hud: promptIsEs
       ? {
-          pts: 'PTS',
-          streak: 'RACHA',
-          record: 'RÉCORD',
-          livesAria: (n) => `${n} vidas restantes`,
+          progressAria: (done, total) => `${done} de ${total} piezas completadas`,
+          accuracyLabel: 'PREC',
+          accuracyAria: (pct) => `Precisión en vivo: ${pct}%`,
+          missedDrillBadge: 'Repaso',
         }
       : {
-          pts: 'PTS',
-          streak: 'STREAK',
-          record: 'BEST',
-          livesAria: (n) => `${n} hearts remaining`,
+          progressAria: (done, total) => `${done} of ${total} callouts completed`,
+          accuracyLabel: 'ACC',
+          accuracyAria: (pct) => `Live accuracy: ${pct}%`,
+          missedDrillBadge: 'Missed Drill',
         },
     prompt: promptIsEs
       ? {
@@ -226,6 +285,9 @@ export function getUiCopy(
           definition: 'Definición',
           listen: 'Escuchar',
           viewCard: 'Ver ficha',
+          seeWhyItMatters: 'Ver por qué importa',
+          planReadingLabel: 'Lectura de Planos',
+          planReadingTargetFallback: 'la pieza correcta',
           prev: 'Anterior',
           next: 'Siguiente',
           correctPrefix: 'Correcto',
@@ -238,8 +300,8 @@ export function getUiCopy(
             ? 'Modo Rápido · Sprint de 60 segundos'
             : 'Timed Mode · 60-Second Sprint',
           timedSubtitle: menuIsEs
-            ? '3 vidas · Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 1 vida y 2s.'
-            : '3 hearts · Tap to preview, hold 0.6s or tap Confirm · Wrong answer costs 1 heart & 2s.',
+            ? 'Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 2s y afecta tu precisión.'
+            : 'Tap to preview, hold 0.6s or tap Confirm · Wrong answer costs 2s and affects accuracy.',
           startSprint: menuIsEs ? 'Iniciar Sprint (60s)' : 'Start Sprint (60s)',
           emptyCustomPlan: menuIsEs
             ? 'Este plano ya no tiene etiquetas activas.'
@@ -264,6 +326,9 @@ export function getUiCopy(
           definition: 'Definition',
           listen: 'Listen',
           viewCard: 'View Card',
+          seeWhyItMatters: 'See why it matters',
+          planReadingLabel: 'Plan Reading',
+          planReadingTargetFallback: 'the matching part',
           prev: 'Prev',
           next: 'Next',
           correctPrefix: 'Correct',
@@ -276,8 +341,8 @@ export function getUiCopy(
             ? 'Modo Rápido · Sprint de 60 segundos'
             : 'Timed Mode · 60-Second Sprint',
           timedSubtitle: menuIsEs
-            ? '3 vidas · Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 1 vida y 2s.'
-            : '3 hearts · Tap to preview, hold 0.6s or tap Confirm · Wrong answer costs 1 heart & 2s.',
+            ? 'Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 2s y afecta tu precisión.'
+            : 'Tap to preview, hold 0.6s or tap Confirm · Wrong answer costs 2s and affects accuracy.',
           startSprint: menuIsEs ? 'Iniciar Sprint (60s)' : 'Start Sprint (60s)',
           emptyCustomPlan: menuIsEs
             ? 'Este plano ya no tiene etiquetas activas.'
@@ -288,41 +353,39 @@ export function getUiCopy(
     summary: menuIsEs
       ? {
           timeUp: 'Tiempo terminado',
-          gameOver: 'Fin del juego · Sin vidas',
           planComplete: 'Plano completado',
-          newRecord: 'Nuevo récord',
-          score: 'Puntos',
-          best: 'Máx',
+          drillComplete: 'Repaso completado',
+          newBest: 'Nuevo récord personal',
+          mastered: 'Dominado',
           accuracy: 'Precisión',
-          taps: 'toques',
-          bestStreak: 'Mejor racha',
-          inARow: 'seguidos',
-          missedHeader: 'Términos fallados (priorizados en tu próxima ronda):',
-          cleanRound: 'Ronda limpia sin errores. Excelente dominio del plano.',
-          playAgain: 'Jugar de nuevo',
+          firstTry: 'Al 1er intento',
+          bestAccuracy: 'Mejor',
+          completionsLabel: (n) => (n === 1 ? '1 vez completado' : `${n} veces completado`),
+          missedHeader: 'Piezas falladas en el 1er intento:',
+          missedTapHint: 'Toca cualquiera para abrir su ficha completa',
+          cleanRound: '100% al primer intento. Plano dominado sin errores.',
+          practiceMissed: (count) => `Practicar falladas (${count})`,
           repeatSheet: 'Repetir plano',
           nextPlan: 'Siguiente plano',
           firstSheet: 'Siguiente plano (S-1)',
-          openStudy: 'Abrir modo Estudio',
         }
       : {
           timeUp: "Time's Up",
-          gameOver: 'Game Over · Out of Hearts',
           planComplete: 'Sheet Complete',
-          newRecord: 'New High Score',
-          score: 'Score',
-          best: 'Best',
+          drillComplete: 'Missed Review Complete',
+          newBest: 'New Personal Best',
+          mastered: 'Mastered',
           accuracy: 'Accuracy',
-          taps: 'taps',
-          bestStreak: 'Best Streak',
-          inARow: 'in a row',
-          missedHeader: 'Terms missed (prioritized next round):',
-          cleanRound: 'Clean sheet with zero errors. Great blueprint reading.',
-          playAgain: 'Play Again',
+          firstTry: '1st Try',
+          bestAccuracy: 'Best',
+          completionsLabel: (n) => (n === 1 ? '1 completion' : `${n} completions`),
+          missedHeader: 'Missed on 1st try:',
+          missedTapHint: 'Tap any callout to open its full study card',
+          cleanRound: '100% first-try accuracy. Sheet mastered with zero errors.',
+          practiceMissed: (count) => `Practice Missed (${count})`,
           repeatSheet: 'Repeat Sheet',
           nextPlan: 'Next Sheet',
           firstSheet: 'Next Sheet (S-1)',
-          openStudy: 'Open Study Mode',
         },
     definitionModal: promptIsEs
       ? {
@@ -367,6 +430,8 @@ export function getUiCopy(
           spanishEquivalents: menuIsEs ? 'Equivalentes en español' : 'Spanish Equivalents',
           alsoOnSite: 'En obra también:',
           alternative: 'Alternativa:',
+          specDecodedTitle: 'Qué significa la nota',
+          whyItMattersTitle: 'Por qué importa',
           techNote: menuIsEs ? 'Nota técnica' : 'Field Note',
           prev: menuIsEs ? 'Anterior' : 'Prev',
           next: menuIsEs ? 'Siguiente' : 'Next',
@@ -383,6 +448,8 @@ export function getUiCopy(
           spanishEquivalents: menuIsEs ? 'Equivalentes en español' : 'Spanish Equivalents',
           alsoOnSite: menuIsEs ? 'En obra también:' : 'Also heard on site:',
           alternative: menuIsEs ? 'Alternativa:' : 'Alternative:',
+          specDecodedTitle: 'Spec Decoded',
+          whyItMattersTitle: 'Why It Matters',
           techNote: menuIsEs ? 'Nota técnica' : 'Field Note',
           prev: menuIsEs ? 'Anterior' : 'Prev',
           next: menuIsEs ? 'Siguiente' : 'Next',

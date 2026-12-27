@@ -1,11 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { BookText, ChevronLeft, ChevronRight, Trash2, Volume2, X } from 'lucide-react';
+import {
+  BookText,
+  ChevronLeft,
+  ChevronRight,
+  FileCode2,
+  ShieldAlert,
+  Trash2,
+  Volume2,
+  X,
+} from 'lucide-react';
 import {
   formatCallout,
   getDefinition,
+  getSpecDecoded,
+  getWhyItMatters,
   type BlueprintHotspot,
   type BlueprintLevel,
   type DefinitionLang,
+  type InterfaceLang,
   type LearningDirection,
   type ProficiencyLevel,
   type RegionCode,
@@ -22,6 +34,7 @@ interface FlashcardModalProps {
   customPlan?: CustomPlanDeck;
   customCallout?: CustomPlanCallout;
   direction: LearningDirection;
+  interfaceLang: InterfaceLang;
   region: RegionCode;
   definitionLang: DefinitionLang;
   proficiency: ProficiencyLevel;
@@ -203,6 +216,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   customPlan,
   customCallout,
   direction,
+  interfaceLang,
   region,
   definitionLang,
   proficiency,
@@ -220,15 +234,22 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   const activeItem = customCallout ?? hotspot;
   const [definitionExpanded, setDefinitionExpanded] = useState(true);
   const [bilingualDefView, setBilingualDefView] = useState<'both' | 'en' | 'es'>('both');
+  const [cardLang, setCardLang] = useState<InterfaceLang>(interfaceLang);
   const definitionSectionRef = useRef<HTMLDivElement | null>(null);
   const onSpeakSpanishRef = useRef(onSpeakSpanish);
   onSpeakSpanishRef.current = onSpeakSpanish;
   const onSpeakEnglishRef = useRef(onSpeakEnglish);
   onSpeakEnglishRef.current = onSpeakEnglish;
 
-  const copy = getUiCopy(proficiency, direction);
+  useEffect(() => {
+    setCardLang(interfaceLang);
+  }, [interfaceLang]);
+
+  const copy = getUiCopy(proficiency, direction, interfaceLang);
   const isEsToEn = direction === 'es-en';
   const isBilingual = direction === 'bilingual';
+  const isPlanReading = direction === 'plan-reading';
+  const showDualHeader = isBilingual || isPlanReading;
   const targetLang: DefinitionLang = isEsToEn ? 'en' : 'es';
 
   const handleClose = useCallback(() => {
@@ -276,15 +297,25 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   const activeDefEs = activeItem?.definitionEs ?? '';
   const activeDefEn = activeItem?.definitionEn ?? '';
 
-  // Auto-read effect:
-  // - In BILINGUAL mode: speak English term, pause briefly, then speak Spanish term on open/flip
-  // - In EN->ES / ES->EN: speak displayed definition only when in the target language
+  // Auto-read effect (cancels cleanly before every utterance to prevent overlap):
+  // - BILINGUAL: speak English term, pause briefly, then speak Spanish term
+  // - PLAN READING: speak the active explanation cleanly in cardLang
+  // - EN->ES / ES->EN: speak displayed definition only when in the target language
   useEffect(() => {
     stopSpeaking();
     if (!activeItemId || !autoReadEnabled) return;
 
     if (direction === 'bilingual') {
       speakBilingualPair(activeEnglish, activeSpokenEs, region);
+      return;
+    }
+
+    if (direction === 'plan-reading') {
+      if (cardLang === 'es') {
+        onSpeakSpanishRef.current(activeDefEs, region);
+      } else {
+        onSpeakEnglishRef.current(activeDefEn);
+      }
       return;
     }
 
@@ -302,6 +333,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
     activeSpokenEs,
     activeDefEs,
     activeDefEn,
+    cardLang,
     definitionExpanded,
     definitionLang,
     targetLang,
@@ -329,6 +361,14 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   const formalText = formatCallout(activeItem, 'formal');
   const espanaText = formatCallout(activeItem, 'espana');
   const activeDefinition = getDefinition(activeItem, definitionLang);
+  const planReadingDefinition = getDefinition(activeItem, cardLang);
+  const specDecoded = getSpecDecoded(activeItem, cardLang);
+  const whyItMatters = getWhyItMatters(activeItem, cardLang);
+  const specDecodedLabel = cardLang === 'es' ? 'Qué significa la nota' : 'Spec Decoded';
+  const whyItMattersLabel = cardLang === 'es' ? 'Por qué importa' : 'Why It Matters';
+  const showDistinctFieldNote =
+    activeItem.fieldNote.trim().length > 0 &&
+    activeItem.fieldNote.trim() !== whyItMatters.trim();
 
   const primaryHeadline = isEsToEn ? activeItem.english : spanishCallout;
   const secondarySubtitle = isEsToEn ? spanishCallout : activeItem.english;
@@ -347,16 +387,57 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
 
   const handleReplayDefinition = () => {
     stopSpeaking();
-    if (definitionLang === 'es') {
+    const lang = isPlanReading ? cardLang : definitionLang;
+    if (lang === 'es') {
       onSpeakSpanish(activeItem.definitionEs, region);
     } else {
       onSpeakEnglish(activeItem.definitionEn);
     }
   };
 
+  const handleSpeakCardText = (text: string) => {
+    stopSpeaking();
+    if (cardLang === 'es') {
+      onSpeakSpanish(text, region);
+    } else {
+      onSpeakEnglish(text);
+    }
+  };
+
+  const renderCardLangFlip = () => (
+    <div
+      role="group"
+      aria-label="Card explanation language"
+      className="flex items-center rounded bg-white p-0.5 border border-[#cbd5e1] shrink-0"
+    >
+      <button
+        type="button"
+        onClick={() => setCardLang('es')}
+        className={`min-h-[26px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+          cardLang === 'es'
+            ? 'bg-[#0d9488] text-white'
+            : 'text-[#64748b] hover:text-[#0f172a]'
+        }`}
+      >
+        ES
+      </button>
+      <button
+        type="button"
+        onClick={() => setCardLang('en')}
+        className={`min-h-[26px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+          cardLang === 'en'
+            ? 'bg-[#0f172a] text-white'
+            : 'text-[#64748b] hover:text-[#0f172a]'
+        }`}
+      >
+        EN
+      </button>
+    </div>
+  );
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-5"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="flashcard-term-title"
@@ -497,17 +578,17 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
         </div>
 
         {/* Scrollable Unclipped Flashcard Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5 space-y-5">
-          {isBilingual ? (
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5 space-y-4">
+          {showDualHeader ? (
             <>
-              {/* BILINGUAL APPRENTICE: Equal-Weight Side-by-Side EN & ES (Obra + Formal) */}
+              {/* PLAN READING & BILINGUAL APPRENTICE: Equal-Weight Side-by-Side EN & ES (Obra + Formal) */}
               <div className="space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {/* English Card */}
                   <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-3.5 flex flex-col justify-between gap-2.5">
                     <div className="space-y-1">
                       <p className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
-                        English (US)
+                        {isPlanReading ? 'Plan Callout (EN)' : 'English (US)'}
                       </p>
                       <h2
                         id="flashcard-term-title"
@@ -572,7 +653,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                     className="min-h-[38px] px-3 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.97] transition"
                   >
                     <Volume2 className="w-3.5 h-3.5 text-[#0d9488]" aria-hidden="true" />
-                    <span>Play EN → ES</span>
+                    <span>EN → ES</span>
                   </button>
 
                   {/* Manual Delete Bad Bounding Box Button (Custom Plans in Study Mode) */}
@@ -593,95 +674,127 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 </div>
               </div>
 
-              {/* Plain-Language "What it does / Para qué sirve" Box */}
-              <div
-                ref={definitionSectionRef}
-                className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-3"
-              >
-                <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
-                    What it does · Para qué sirve
-                  </span>
-                  <div
-                    role="group"
-                    aria-label="Explanation language"
-                    className="flex items-center rounded bg-white p-0.5 border border-[#cbd5e1]"
-                  >
-                    {(
-                      [
-                        { id: 'both', label: 'EN+ES' },
-                        { id: 'en', label: 'EN' },
-                        { id: 'es', label: 'ES' },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setBilingualDefView(opt.id)}
-                        className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
-                          bilingualDefView === opt.id
-                            ? 'bg-[#0d9488] text-white'
-                            : 'text-[#64748b] hover:text-[#0f172a]'
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
+              {isPlanReading ? (
+                /* PLAN READING: Single Clean Function Definition Card with quick ES / EN flip */
+                <div
+                  ref={definitionSectionRef}
+                  className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                      {cardLang === 'es' ? 'Para qué sirve' : 'What it does'}
+                    </span>
+                    {renderCardLangFlip()}
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <p className="flex-1 text-sm sm:text-base text-[#1e293b] leading-relaxed">
+                      {planReadingDefinition}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleReplayDefinition}
+                      aria-label={
+                        cardLang === 'es'
+                          ? copy.definitionModal.listenDefinitionEs
+                          : copy.definitionModal.listenDefinitionEn
+                      }
+                      className="min-h-[36px] min-w-[36px] mt-0.5 flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                    >
+                      <Volume2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
-
-                <div className="space-y-2.5">
-                  {(bilingualDefView === 'both' || bilingualDefView === 'en') && (
-                    <div className="flex items-start gap-2.5">
-                      <span className="mt-1 font-mono-tech text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0f172a] text-white shrink-0">
-                        EN
-                      </span>
-                      <p className="flex-1 text-sm sm:text-[15px] text-[#1e293b] leading-relaxed">
-                        {activeItem.definitionEn}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          stopSpeaking();
-                          onSpeakEnglish(activeItem.definitionEn);
-                        }}
-                        aria-label="Listen to English explanation"
-                        title="Listen EN"
-                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
-                    </div>
-                  )}
-
-                  {(bilingualDefView === 'both' || bilingualDefView === 'es') && (
+              ) : (
+                /* BILINGUAL APPRENTICE: Plain-Language "What it does / Para qué sirve" Box */
+                <div
+                  ref={definitionSectionRef}
+                  className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                      What it does · Para qué sirve
+                    </span>
                     <div
-                      className={`flex items-start gap-2.5 ${
-                        bilingualDefView === 'both' ? 'pt-2.5 border-t border-[#e2e8f0]' : ''
-                      }`}
+                      role="group"
+                      aria-label="Explanation language"
+                      className="flex items-center rounded bg-white p-0.5 border border-[#cbd5e1]"
                     >
-                      <span className="mt-1 font-mono-tech text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0d9488] text-white shrink-0">
-                        ES
-                      </span>
-                      <p className="flex-1 text-sm sm:text-[15px] text-[#1e293b] leading-relaxed">
-                        {activeItem.definitionEs}
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          stopSpeaking();
-                          onSpeakSpanish(activeItem.definitionEs, region);
-                        }}
-                        aria-label="Escuchar explicación en español"
-                        title="Listen ES"
-                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
-                      >
-                        <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                      </button>
+                      {(
+                        [
+                          { id: 'both', label: 'EN+ES' },
+                          { id: 'en', label: 'EN' },
+                          { id: 'es', label: 'ES' },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => setBilingualDefView(opt.id)}
+                          className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                            bilingualDefView === opt.id
+                              ? 'bg-[#0d9488] text-white'
+                              : 'text-[#64748b] hover:text-[#0f172a]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      ))}
                     </div>
-                  )}
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {(bilingualDefView === 'both' || bilingualDefView === 'en') && (
+                      <div className="flex items-start gap-2.5">
+                        <span className="mt-1 font-mono-tech text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0f172a] text-white shrink-0">
+                          EN
+                        </span>
+                        <p className="flex-1 text-sm sm:text-[15px] text-[#1e293b] leading-relaxed">
+                          {activeItem.definitionEn}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopSpeaking();
+                            onSpeakEnglish(activeItem.definitionEn);
+                          }}
+                          aria-label="Listen to English explanation"
+                          title="Listen EN"
+                          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+
+                    {(bilingualDefView === 'both' || bilingualDefView === 'es') && (
+                      <div
+                        className={`flex items-start gap-2.5 ${
+                          bilingualDefView === 'both' ? 'pt-2.5 border-t border-[#e2e8f0]' : ''
+                        }`}
+                      >
+                        <span className="mt-1 font-mono-tech text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0d9488] text-white shrink-0">
+                          ES
+                        </span>
+                        <p className="flex-1 text-sm sm:text-[15px] text-[#1e293b] leading-relaxed">
+                          {activeItem.definitionEs}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            stopSpeaking();
+                            onSpeakSpanish(activeItem.definitionEs, region);
+                          }}
+                          aria-label="Escuchar explicación en español"
+                          title="Listen ES"
+                          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </>
           ) : (
             <>
@@ -866,6 +979,57 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
             </>
           )}
 
+          {/* Blueprint Literacy Callouts: Spec Decoded (only when non-empty) + Why It Matters */}
+          {(specDecoded || whyItMatters) && (
+            <div className="space-y-2.5">
+              {specDecoded && (
+                <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#334155]">
+                      <FileCode2 className="w-3.5 h-3.5 text-[#0d9488] shrink-0" aria-hidden="true" />
+                      <span>{specDecodedLabel}</span>
+                    </span>
+                    {!isPlanReading && renderCardLangFlip()}
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <p className="flex-1 text-sm text-[#1e293b] leading-relaxed">{specDecoded}</p>
+                    <button
+                      type="button"
+                      onClick={() => handleSpeakCardText(specDecoded)}
+                      aria-label={specDecodedLabel}
+                      className="min-h-[32px] min-w-[32px] mt-0.5 flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {whyItMatters && (
+                <div className="rounded-md border border-[#99f6e4] bg-[#f0fdfa]/80 p-3.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#0f766e]">
+                      <ShieldAlert className="w-3.5 h-3.5 text-[#0d9488] shrink-0" aria-hidden="true" />
+                      <span>{whyItMattersLabel}</span>
+                    </span>
+                    {!isPlanReading && !specDecoded && renderCardLangFlip()}
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <p className="flex-1 text-sm text-[#0f172a] leading-relaxed">{whyItMatters}</p>
+                    <button
+                      type="button"
+                      onClick={() => handleSpeakCardText(whyItMatters)}
+                      aria-label={whyItMattersLabel}
+                      className="min-h-[32px] min-w-[32px] mt-0.5 flex items-center justify-center rounded-md border border-[#99f6e4] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#ccfbf1]/40 active:scale-[0.96] transition shrink-0"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
+
           {/* Spanish Regional Equivalents Breakdown */}
           <div className="space-y-1.5">
             {isEsToEn && (
@@ -934,11 +1098,13 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
             </div>
           </div>
 
-          {/* Technical Context Note */}
-          <div className="space-y-1.5 pb-1">
-            <p className="text-xs font-medium text-[#64748b]">{copy.flashcardModal.techNote}</p>
-            <p className="text-sm text-[#334155] leading-relaxed">{activeItem.fieldNote}</p>
-          </div>
+          {/* Technical Context Note (rendered when distinct from Why It Matters) */}
+          {showDistinctFieldNote && (
+            <div className="space-y-1.5 pb-1">
+              <p className="text-xs font-medium text-[#64748b]">{copy.flashcardModal.techNote}</p>
+              <p className="text-sm text-[#334155] leading-relaxed">{activeItem.fieldNote}</p>
+            </div>
+          )}
         </div>
 
         {/* Sticky Footer */}

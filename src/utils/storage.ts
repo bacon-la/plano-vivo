@@ -2,6 +2,7 @@ import type {
   BilingualQuizStyle,
   DefinitionLang,
   GameMode,
+  InterfaceLang,
   LearningDirection,
   ProficiencyLevel,
   RegionCode,
@@ -9,11 +10,18 @@ import type {
 
 const STORAGE_KEY = 'planovivo_progress_v1';
 const DIRECTION_STORAGE_KEY = 'planovivo_direction';
+const MASTERY_STORAGE_KEY = 'planovivo_mastery';
+const ACTIVE_PROJECT_STORAGE_KEY = 'planovivo_active_project';
 
 function normalizeDirection(raw: string | null): LearningDirection | null {
   if (!raw) return null;
   const lower = raw.toLowerCase();
-  if (lower === 'en-es' || lower === 'es-en' || lower === 'bilingual') {
+  if (
+    lower === 'en-es' ||
+    lower === 'es-en' ||
+    lower === 'bilingual' ||
+    lower === 'plan-reading'
+  ) {
     return lower;
   }
   return null;
@@ -46,6 +54,24 @@ export function saveLearningDirection(direction: LearningDirection): void {
   }
 }
 
+export function loadActiveProjectId(): string | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    return window.localStorage.getItem(ACTIVE_PROJECT_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveProjectId(projectId: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, projectId);
+  } catch {
+    // Ignore quota errors in private browsing modes
+  }
+}
+
 export interface MissedTermRecord {
   misses: number;
   lastMissedAt: number;
@@ -54,6 +80,7 @@ export interface MissedTermRecord {
 export interface PersistedProgress {
   highScores: Record<string, number>;
   missedTerms: Record<string, MissedTermRecord>;
+  interfaceLang: InterfaceLang;
   region: RegionCode;
   definitionLang: DefinitionLang;
   proficiency: ProficiencyLevel;
@@ -66,6 +93,7 @@ export interface PersistedProgress {
 const DEFAULT_PROGRESS: PersistedProgress = {
   highScores: {},
   missedTerms: {},
+  interfaceLang: 'en',
   region: 'obra',
   definitionLang: 'es',
   proficiency: 'intermediate',
@@ -89,9 +117,23 @@ export function loadProgress(): PersistedProgress {
         : 'intermediate';
     const bilingualQuizStyle: BilingualQuizStyle =
       parsed.bilingualQuizStyle === 'function-test' ? 'function-test' : 'learn';
+    const storedDirection = loadLearningDirection();
+    const inferredInterfaceLang: InterfaceLang =
+      storedDirection === 'es-en'
+        ? proficiency === 'advanced'
+          ? 'en'
+          : 'es'
+        : storedDirection === 'en-es' && proficiency === 'advanced'
+          ? 'es'
+          : 'en';
+    const interfaceLang: InterfaceLang =
+      parsed.interfaceLang === 'en' || parsed.interfaceLang === 'es'
+        ? parsed.interfaceLang
+        : inferredInterfaceLang;
     return {
       highScores: parsed.highScores && typeof parsed.highScores === 'object' ? parsed.highScores : {},
       missedTerms: parsed.missedTerms && typeof parsed.missedTerms === 'object' ? parsed.missedTerms : {},
+      interfaceLang,
       region:
         parsed.region === 'obra' || parsed.region === 'formal' || parsed.region === 'espana'
           ? parsed.region
@@ -228,3 +270,150 @@ export function pickWeightedNextHotspot<T extends { id: string }>(
   }
   return pool[pool.length - 1];
 }
+
+// ============================================================================
+// PER-SHEET MASTERY & 5-STAR RATING PERSISTENCE (localStorage: planovivo_mastery)
+// ============================================================================
+
+export interface SheetMasteryRecord {
+  bestAccuracy: number;
+  lastAccuracy: number;
+  stars: number;
+  completions: number;
+  missedIds: string[];
+}
+
+export type SheetMasteryMap = Record<string, SheetMasteryRecord>;
+
+export function calculateMasteryStars(accuracyPct: number): number {
+  const clamped = Math.max(0, Math.min(100, Math.round(accuracyPct)));
+  if (clamped >= 100) return 5;
+  if (clamped >= 85) return 4;
+  if (clamped >= 70) return 3;
+  if (clamped >= 50) return 2;
+  return 1;
+}
+
+export function loadSheetMastery(): SheetMasteryMap {
+  if (typeof window === 'undefined') return {};
+  try {
+    const raw = window.localStorage.getItem(MASTERY_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, Partial<SheetMasteryRecord>>;
+    if (!parsed || typeof parsed !== 'object') return {};
+
+    const clean: SheetMasteryMap = {};
+    for (const [sheetId, rec] of Object.entries(parsed)) {
+      if (!rec || typeof rec !== 'object') continue;
+      const bestAccuracy =
+        typeof rec.bestAccuracy === 'number' && Number.isFinite(rec.bestAccuracy)
+          ? Math.max(0, Math.min(100, Math.round(rec.bestAccuracy)))
+          : 0;
+      const lastAccuracy =
+        typeof rec.lastAccuracy === 'number' && Number.isFinite(rec.lastAccuracy)
+          ? Math.max(0, Math.min(100, Math.round(rec.lastAccuracy)))
+          : bestAccuracy;
+      const completions =
+        typeof rec.completions === 'number' && Number.isFinite(rec.completions)
+          ? Math.max(0, Math.floor(rec.completions))
+          : 0;
+      const stars =
+        typeof rec.stars === 'number' && Number.isFinite(rec.stars)
+          ? Math.max(0, Math.min(5, Math.floor(rec.stars)))
+          : completions > 0
+            ? calculateMasteryStars(bestAccuracy)
+            : 0;
+      const missedIds = Array.isArray(rec.missedIds)
+        ? rec.missedIds.filter((id): id is string => typeof id === 'string')
+        : [];
+      clean[sheetId] = {
+        bestAccuracy,
+        lastAccuracy,
+        stars,
+        completions,
+        missedIds,
+      };
+    }
+    return clean;
+  } catch {
+    return {};
+  }
+}
+
+export function saveSheetMastery(mastery: SheetMasteryMap): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(MASTERY_STORAGE_KEY, JSON.stringify(mastery));
+  } catch {
+    // Ignore quota errors in private browsing modes
+  }
+}
+
+export function recordSheetMastery(
+  current: SheetMasteryMap,
+  sheetId: string,
+  accuracyPct: number,
+  missedIds: string[],
+  isPartialDrill = false
+): {
+  mastery: SheetMasteryMap;
+  isNewBest: boolean;
+  record: SheetMasteryRecord;
+} {
+  const roundedAcc = Math.max(0, Math.min(100, Math.round(accuracyPct)));
+  const prev = current[sheetId];
+
+  if (isPartialDrill && prev && prev.completions > 0) {
+    // Keep full-sheet bestAccuracy/stars intact during a missed-only drill,
+    // while updating the remaining missedIds list cleanly.
+    const nextRecord: SheetMasteryRecord = {
+      ...prev,
+      missedIds: [...missedIds],
+    };
+    const nextMap: SheetMasteryMap = {
+      ...current,
+      [sheetId]: nextRecord,
+    };
+    saveSheetMastery(nextMap);
+    return {
+      mastery: nextMap,
+      isNewBest: false,
+      record: nextRecord,
+    };
+  }
+
+  const prevBest = prev?.completions ? prev.bestAccuracy : -1;
+  const isNewBest = roundedAcc > prevBest;
+  const nextBest = Math.max(prev?.bestAccuracy ?? 0, roundedAcc);
+  const nextRecord: SheetMasteryRecord = {
+    bestAccuracy: nextBest,
+    lastAccuracy: roundedAcc,
+    stars: calculateMasteryStars(nextBest),
+    completions: (prev?.completions ?? 0) + 1,
+    missedIds: [...missedIds],
+  };
+
+  const nextMap: SheetMasteryMap = {
+    ...current,
+    [sheetId]: nextRecord,
+  };
+  saveSheetMastery(nextMap);
+
+  return {
+    mastery: nextMap,
+    isNewBest,
+    record: nextRecord,
+  };
+}
+
+export function deleteSheetMastery(
+  current: SheetMasteryMap,
+  sheetId: string
+): SheetMasteryMap {
+  if (!(sheetId in current)) return current;
+  const next = { ...current };
+  delete next[sheetId];
+  saveSheetMastery(next);
+  return next;
+}
+

@@ -5,6 +5,7 @@ import {
   getDefinition,
   REGION_META,
   type DefinitionLang,
+  type InterfaceLang,
   type LearningDirection,
   type ProficiencyLevel,
   type RegionCode,
@@ -23,6 +24,7 @@ export interface DefinitionVocabItem {
 interface DefinitionModalProps {
   hotspot: DefinitionVocabItem;
   direction: LearningDirection;
+  interfaceLang: InterfaceLang;
   region: RegionCode;
   definitionLang: DefinitionLang;
   proficiency: ProficiencyLevel;
@@ -38,6 +40,7 @@ interface DefinitionModalProps {
 export const DefinitionModal: React.FC<DefinitionModalProps> = ({
   hotspot,
   direction,
+  interfaceLang,
   region,
   definitionLang,
   proficiency,
@@ -84,14 +87,14 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
     };
   }, []);
 
-  const copy = getUiCopy(proficiency, direction);
+  const copy = getUiCopy(proficiency, direction, interfaceLang);
   const isEsToEn = direction === 'es-en';
-  const isBilingual = direction === 'bilingual';
+  const isDualMode = direction === 'bilingual' || direction === 'plan-reading';
   const targetLang: DefinitionLang = isEsToEn ? 'en' : 'es';
   const nativeLang: DefinitionLang = isEsToEn ? 'es' : 'en';
 
   const effectiveLang: DefinitionLang =
-    isBilingual || !peekingNative ? definitionLang : nativeLang;
+    isDualMode || !peekingNative ? definitionLang : nativeLang;
   const spanishCallout = formatCallout(hotspot, region);
   const primaryHeadline = isEsToEn ? hotspot.english : spanishCallout;
   const secondaryTranslation = isEsToEn ? spanishCallout : hotspot.english;
@@ -99,12 +102,12 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
   const definitionText = getDefinition(hotspot, effectiveLang);
 
   // Auto-read:
-  // - In BILINGUAL mode: speak the active definition cleanly in its language (en-US or es-MX/region)
+  // - In BILINGUAL / PLAN READING: speak the active definition cleanly in its language (en-US or es-MX/region)
   // - In EN->ES / ES->EN: speak only when displayed definition is in the target language being learned
   useEffect(() => {
     stopSpeaking();
     if (!autoReadEnabled) return;
-    if (!isBilingual && effectiveLang !== targetLang) return;
+    if (!isDualMode && effectiveLang !== targetLang) return;
 
     if (effectiveLang === 'en') {
       onSpeakEnglishRef.current(hotspot.definitionEn);
@@ -116,7 +119,7 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
     hotspot.definitionEn,
     effectiveLang,
     targetLang,
-    isBilingual,
+    isDualMode,
     region,
     autoReadEnabled,
   ]);
@@ -132,7 +135,7 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-5"
+      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="definition-card-title"
@@ -204,17 +207,19 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
 
         {/* Scrollable Unclipped Body */}
         <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-4">
-          {isBilingual ? (
+          {isDualMode ? (
             hideTerms ? (
               <div className="space-y-1">
                 <p className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#0d9488]">
-                  Test Mode · By Function
+                  {direction === 'plan-reading'
+                    ? copy.prompt.planReadingLabel
+                    : 'Test Mode · By Function'}
                 </p>
                 <h2
                   id="definition-card-title"
                   className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] leading-snug"
                 >
-                  What it does · Para qué sirve
+                  {interfaceLang === 'es' ? 'Para qué sirve' : 'What it does'}
                 </h2>
               </div>
             ) : (
@@ -313,7 +318,7 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
             </div>
 
             {/* One-tap Native Language Peek when definition defaults to target language */}
-            {!isBilingual && definitionLang === targetLang && (
+            {!isDualMode && definitionLang === targetLang && (
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"

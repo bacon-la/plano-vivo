@@ -1,7 +1,8 @@
 export type RegionCode = 'obra' | 'formal' | 'espana';
 export type DefinitionLang = 'es' | 'en';
+export type InterfaceLang = 'en' | 'es';
 export type ProficiencyLevel = 'beginner' | 'intermediate' | 'advanced';
-export type LearningDirection = 'en-es' | 'es-en' | 'bilingual';
+export type LearningDirection = 'en-es' | 'es-en' | 'bilingual' | 'plan-reading';
 export type BilingualQuizStyle = 'learn' | 'function-test';
 export type GameMode = 'identificar' | 'rapido' | 'estudio';
 export type LevelId =
@@ -46,6 +47,12 @@ export interface BlueprintHotspot {
   definitionEs: string;
   /** Same short, clear 1-sentence jobsite definition in English */
   definitionEn: string;
+  /** Plain-language breakdown of drafting abbreviations/specs (empty if simple noun) */
+  specDecodedEs?: string;
+  specDecodedEn?: string;
+  /** Concise 1-sentence field consequence / code reason explaining why it's required */
+  whyItMattersEs?: string;
+  whyItMattersEn?: string;
   fieldNote: string;
 }
 
@@ -129,7 +136,7 @@ export function getTargetTerm(
   direction: LearningDirection,
   region: RegionCode
 ): string {
-  if (direction === 'bilingual') {
+  if (direction === 'bilingual' || direction === 'plan-reading') {
     return `${item.english} / ${formatCallout(item, region)}`;
   }
   return direction === 'es-en' ? item.english : formatCallout(item, region);
@@ -140,7 +147,7 @@ export function getReferenceTerm(
   direction: LearningDirection,
   region: RegionCode
 ): string {
-  if (direction === 'bilingual') {
+  if (direction === 'bilingual' || direction === 'plan-reading') {
     return `${item.english} / ${formatCallout(item, region)}`;
   }
   return direction === 'es-en' ? formatCallout(item, region) : item.english;
@@ -150,13 +157,269 @@ export function getDefaultDefinitionLang(
   direction: LearningDirection,
   proficiency: ProficiencyLevel
 ): DefinitionLang {
-  if (direction === 'bilingual') {
+  if (direction === 'bilingual' || direction === 'plan-reading') {
     return 'en';
   }
   if (direction === 'es-en') {
     return proficiency === 'beginner' ? 'es' : 'en';
   }
   return proficiency === 'beginner' ? 'en' : 'es';
+}
+
+interface LiteracyNote {
+  specDecodedEn: string;
+  specDecodedEs: string;
+  whyItMattersEn: string;
+  whyItMattersEs: string;
+}
+
+const BUILT_IN_LITERACY_NOTES: Record<string, LiteracyNote> = {
+  caballete: {
+    specDecodedEn: '',
+    specDecodedEs: '',
+    whyItMattersEn: 'Aligns opposing rafters at the peak and keeps the roof plane straight under wind and gravity loads.',
+    whyItMattersEs: 'Alinea los cabios opuestos en la cumbre y mantiene recto el techo bajo cargas de viento y peso.',
+  },
+  limatesa: {
+    specDecodedEn: '',
+    specDecodedEs: '',
+    whyItMattersEn: 'Carries jack rafters along the outer corner so intersecting roof slopes resist sagging and wind uplift.',
+    whyItMattersEs: 'Soporta los cabios cortos en la esquina exterior para que el techo no se cuelgue ni se levante con el viento.',
+  },
+  vigas: {
+    specDecodedEn: 'Typically called out on plans with size & spacing (e.g., 2x8 @ 16" O.C. = 16 inches center-to-center).',
+    specDecodedEs: 'En planos suele indicarse con medida y separación (ej. 2x8 @ 16" O.C. = 16 pulgadas de centro a centro).',
+    whyItMattersEn: 'Transfers roof dead weight and snow or wind loads safely down into the load-bearing exterior walls.',
+    whyItMattersEs: 'Transfiere el peso del techo y las cargas de viento o nieve de forma segura hacia las paredes de carga.',
+  },
+  revestimiento: {
+    specDecodedEn: 'OSB = Oriented Strand Board structural wood panels nailed across rafters (usually 1/2" or 5/8" CDX/OSB).',
+    specDecodedEs: 'OSB = tablero estructural de virutas orientadas clavado sobre las vigas (normalmente de 1/2" o 5/8").',
+    whyItMattersEn: 'Creates a rigid structural diaphragm that ties rafters together and gives roofing nails solid holding power.',
+    whyItMattersEs: 'Forma un diafragma rígido que amarra las vigas y da agarre firme a los clavos de la teja.',
+  },
+  valle: {
+    specDecodedEn: '',
+    specDecodedEs: '',
+    whyItMattersEn: 'Concentrates heavy roof runoff into one channel—improper flashing here is the #1 source of roof leaks.',
+    whyItMattersEs: 'Concentra gran volumen de agua lluvia en un solo canal; un mal botaguas aquí es la causa #1 de goteras.',
+  },
+  tejas: {
+    specDecodedEn: '',
+    specDecodedEs: '',
+    whyItMattersEn: 'Forms the primary exterior weather shield that sheds rain and UV rays before water can rot the decking.',
+    whyItMattersEs: 'Forma la barrera exterior principal contra lluvia y sol para evitar que la humedad pudra la madera del techo.',
+  },
+  aleros: {
+    specDecodedEn: '',
+    specDecodedEs: '',
+    whyItMattersEn: 'Throws rainwater clear of exterior siding and foundations while sheltering attic soffit intake vents.',
+    whyItMattersEs: 'Aleja el agua lluvia de las paredes y cimientos mientras protege las rejillas de ventilación del ático.',
+  },
+  paredes: {
+    specDecodedEn: 'Often noted as 2x4 or 2x6 @ 16" O.C. (studs spaced 16 inches center-to-center) with double top plates.',
+    specDecodedEs: 'Suele anotarse como 2x4 o 2x6 @ 16" O.C. (postes cada 16 pulgadas al centro) con doble solera superior.',
+    whyItMattersEn: 'Transfers vertical roof and floor loads to the foundation and resists lateral wind or seismic shear.',
+    whyItMattersEs: 'Transfiere las cargas verticales del techo al cimiento y resiste fuerzas laterales de viento o sismo.',
+  },
+  dintel: {
+    specDecodedEn: 'Lintel / Header (e.g., (2) 2x10 HDR) = doubled solid lumber or LVL beam spanning over a rough opening.',
+    specDecodedEs: 'Dintel / Header (ej. (2) 2x10 HDR) = viga doble de madera o LVL que cruza arriba de puertas o ventanas.',
+    whyItMattersEn: 'Prevents roof and upper-wall weight from crushing window frames or jamming doors out of square.',
+    whyItMattersEs: 'Evita que el peso del techo aplaste el marco de la ventana o trabe las puertas fuera de escuadra.',
+  },
+  jamba: {
+    specDecodedEn: 'King & Jack (Trimmer) studs = full-height side stud paired with a shorter stud carrying the header.',
+    specDecodedEs: 'Poste rey y poste cargador (jack stud) = postes laterales que sostienen los extremos del dintel.',
+    whyItMattersEn: 'Carries concentrated header loads straight down to the floor plate so openings stay plumb and pass framing inspection.',
+    whyItMattersEs: 'Baja el peso concentrado del dintel hasta el piso para que el vano quede a plomo y pase inspección.',
+  },
+  piso: {
+    specDecodedEn: 'Subfloor (e.g., 3/4" T&G) = 3/4-inch tongue-and-groove structural panels glued and nailed over floor joists.',
+    specDecodedEs: 'Subpiso (ej. 3/4" T&G) = tableros machihembrados de 3/4" pegados y clavados sobre las vigas del piso.',
+    whyItMattersEn: 'Distributes foot traffic and furniture loads evenly across joists and prevents floor squeaks or bouncy finishes.',
+    whyItMattersEs: 'Reparte el peso de personas y muebles sobre las vigas y evita pisos flojos o rechinidos.',
+  },
+  cimientos: {
+    specDecodedEn: 'Footing / Stem Wall (often noted with #4 rebar @ 16" O.C. and anchor bolts @ 6\'-0" O.C. max).',
+    specDecodedEs: 'Zapata y muro de cimentación (normalmente con varilla #4 y pernos de anclaje mínimo cada 6 pies).',
+    whyItMattersEn: 'Spreads the entire building load onto stable soil below frost depth to stop differential settling and wall cracks.',
+    whyItMattersEs: 'Reparte todo el peso del edificio sobre suelo firme para evitar hundimientos y grietas estructurales.',
+  },
+  inodoro: {
+    specDecodedEn: 'WC (Water Closet) on plumbing plans = toilet fixture rough-in, standard 12" from finished wall to flange center.',
+    specDecodedEs: 'WC (Water Closet) en planos de plomería = inodoro, normalmente con centro del drenaje a 12" de la pared terminada.',
+    whyItMattersEn: 'Must sit on a level closet flange with a tight wax ring so sewage and sewer gas never leak into the subfloor.',
+    whyItMattersEs: 'Debe quedar nivelado sobre su brida con sello hermético para evitar fugas de aguas negras y malos olores.',
+  },
+  'valvula-principal': {
+    specDecodedEn: 'Main Shutoff / Ball Valve = full-port quarter-turn isolation valve on the incoming domestic cold water main.',
+    specDecodedEs: 'Válvula principal / de bola = llave de paso de cuarto de vuelta en la entrada principal de agua potable.',
+    whyItMattersEn: 'Lets crews or owners cut water to the entire building in seconds during a burst pipe emergency or repair.',
+    whyItMattersEs: 'Permite cortar el agua de todo el edificio en segundos ante una ruptura de tubería o reparación.',
+  },
+  'tubo-ventilacion': {
+    specDecodedEn: 'VTR (Vent Thru Roof) = vertical vent pipe extending through the roof to equalize drain-line air pressure.',
+    specDecodedEs: 'VTR (Vent Thru Roof) = tubería vertical de ventilación que sale por el techo para igualar la presión del drenaje.',
+    whyItMattersEn: 'Prevents negative suction from pulling water out of P-traps, keeping toxic sewer gas out of occupied rooms.',
+    whyItMattersEs: 'Evita que la succión vacíe el sello de agua de los sifones, impidiendo que entren gases de drenaje.',
+  },
+  lavabo: {
+    specDecodedEn: 'LAV = Lavatory (bathroom sink); plans specify hot/cold stub-out height and drain rough-in above finished floor.',
+    specDecodedEs: 'LAV = Lavabo de baño; los planos indican la altura de salidas de agua y desagüe sobre el piso terminado.',
+    whyItMattersEn: 'Accurate rough-in height keeps the drain and supply lines hidden inside the vanity without awkward fittings.',
+    whyItMattersEs: 'Una altura exacta en obra negra mantiene las conexiones ocultas dentro del mueble sin adaptaciones forzadas.',
+  },
+  sifon: {
+    specDecodedEn: 'P-Trap = U-shaped bend (usually 1-1/4" or 1-1/2" tubular) holding a 2"–4" standing water seal.',
+    specDecodedEs: 'Sifón en P (P-Trap) = codo en forma de U (1-1/4" o 1-1/2") que retiene un sello permanente de agua.',
+    whyItMattersEn: 'Blocks foul sewer odors and flammable methane gas from rising back through the sink drain—strictly required by code.',
+    whyItMattersEs: 'Bloquea malos olores y gases del drenaje para que no suban por el lavabo; es obligatorio por código.',
+  },
+  'llave-de-paso': {
+    specDecodedEn: '1/2" x 3/8" Angle Stop = quarter-turn shutoff stepping down from 1/2" wall stub-out to 3/8" compression supply.',
+    specDecodedEs: 'Llave angular 1/2" x 3/8" = válvula de cuarto de vuelta que reduce de salida de 1/2" a manguera de 3/8".',
+    whyItMattersEn: 'Isolates a single sink or toilet for faucet replacement without shutting down water to the rest of the building.',
+    whyItMattersEs: 'Permite reparar un solo lavabo o inodoro sin cortar el agua al resto de la casa o edificio.',
+  },
+  'manguera-suministro': {
+    specDecodedEn: '3/8" Comp x 1/2" FIP = braided stainless flex connector linking the angle stop to the faucet tailpiece.',
+    specDecodedEs: '3/8" Comp x 1/2" FIP = manguera trenzada de acero que conecta la llave angular con la rosca del grifo.',
+    whyItMattersEn: 'Withstands continuous water pressure while preventing kinked lines and sudden under-sink flooding.',
+    whyItMattersEs: 'Soporta presión constante de agua evitando dobleces y fugas repentinas debajo del lavabo.',
+  },
+  'tuberia-desague': {
+    specDecodedEn: 'DWV (Drain-Waste-Vent) = Schedule 40 PVC or ABS pipe pitched at 1/4" per foot (2% minimum gravity slope).',
+    specDecodedEs: 'DWV (Drenaje-Residuos-Ventilación) = tubería PVC cédula 40 o ABS con pendiente mínima de 1/4" por pie (2%).',
+    whyItMattersEn: 'Maintains proper gravity slope so solids and wastewater clear cleanly without clogging or failing rough-in inspection.',
+    whyItMattersEs: 'Mantiene la pendiente correcta por gravedad para evitar taponamientos y aprobar la inspección de plomería.',
+  },
+  'tablero-electrico-res': {
+    specDecodedEn: '200A Main Service Panel = primary load center housing the main disconnect, branch breakers, neutral, and ground bars.',
+    specDecodedEs: 'Tablero principal (ej. 200A) = centro de carga con interruptor general, pastillas derivadas y barras de neutro y tierra.',
+    whyItMattersEn: 'Organizes and protects every branch circuit while requiring 36" clear working space in front to pass NEC inspection.',
+    whyItMattersEs: 'Protege y distribuye todos los circuitos y exige espacio libre frontal (36") para pasar inspección eléctrica.',
+  },
+  'interruptor-automatico': {
+    specDecodedEn: '15A / 20A Breaker (CB) = overcurrent device sized to match wire gauge (14 AWG = 15A, 12 AWG = 20A).',
+    specDecodedEs: 'Pastilla / Breaker 15A o 20A = protección calibrada al calibre del cable (calibre 14 = 15A, calibre 12 = 20A).',
+    whyItMattersEn: 'Trips power automatically during an overload or short circuit before conductors overheat and ignite wall framing.',
+    whyItMattersEs: 'Corta la corriente ante sobrecarga o cortocircuito antes de que el cable se recaliente y cause un incendio.',
+  },
+  'cable-a-tierra': {
+    specDecodedEn: 'EGC (Equipment Grounding Conductor) = bare copper or green insulated wire bonded to metal boxes and panel ground bar.',
+    specDecodedEs: 'EGC (Conductor de puesta a tierra) = cable de cobre desnudo o verde unido a cajas metálicas y barra de tierra.',
+    whyItMattersEn: 'Provides a low-resistance fault path that trips the breaker instantly instead of leaving metal fixtures energized.',
+    whyItMattersEs: 'Da una ruta segura a la corriente de falla para disparar la pastilla y evitar descargas eléctricas mortales.',
+  },
+  'conducto-elec': {
+    specDecodedEn: 'EMT (Electrical Metallic Tubing) = thin-wall galvanized steel conduit sized by trade diameter (1/2", 3/4", 1").',
+    specDecodedEs: 'EMT (Tubería metálica eléctrica) = tubo delgado de acero galvanizado por diámetro comercial (1/2", 3/4", 1").',
+    whyItMattersEn: 'Shields exposed wiring from mechanical impact and allows crews to pull replacement conductors safely later.',
+    whyItMattersEs: 'Protege el cableado expuesto contra golpes físicos y permite recablear fácilmente sin abrir paredes.',
+  },
+  'caja-registro-elec': {
+    specDecodedEn: 'J-Box (Junction Box) = metal or PVC enclosure sized by wire-fill count and kept permanently accessible.',
+    specDecodedEs: 'J-Box (Caja de registro) = caja metálica o PVC dimensionada por cantidad de cables y siempre accesible.',
+    whyItMattersEn: 'NEC code forbids buried wire splices—containing every splice inside an accessible box prevents hidden arc fires.',
+    whyItMattersEs: 'El código prohíbe empalmes ocultos; encerrarlos en una caja accesible evita incendios por arcos eléctricos.',
+  },
+  cableado: {
+    specDecodedEn: 'NM-B (Romex) = Non-Metallic sheathed cable; 12/2 yellow jacket = 20A circuits, 14/2 white jacket = 15A circuits.',
+    specDecodedEs: 'NM-B (Romex) = cable forrado no metálico; forro amarillo 12/2 para 20A y blanco 14/2 para 15A.',
+    whyItMattersEn: 'Matching wire gauge to breaker amperage prevents voltage drop, melted insulation, and failed rough-in inspections.',
+    whyItMattersEs: 'Usar el calibre correcto según la pastilla evita sobrecalentamiento del aislamiento y rechazos de inspección.',
+  },
+  apagador: {
+    specDecodedEn: 'Mounted ~48" A.F.F. (Above Finished Floor) on the latch side of doorways for code/ADA reach compliance.',
+    specDecodedEs: 'Montado aprox. a 48" A.F.F. (sobre piso terminado) del lado de la chapa de la puerta por norma y accesibilidad.',
+    whyItMattersEn: 'Correct mounting side and height ensure safe room entry lighting and compliance with accessibility standards.',
+    whyItMattersEs: 'Colocarlo a la altura y lado correctos da acceso seguro a la luz al entrar y cumple normas de accesibilidad.',
+  },
+  tomacorriente: {
+    specDecodedEn: '120V Duplex Receptacle (often noted GFCI near water or TR = Tamper-Resistant in dwellings), ~18" A.F.F.',
+    specDecodedEs: 'Contacto dúplex 120V (GFCI cerca de agua o TR a prueba de niños en viviendas), normalmente a 18" sobre piso.',
+    whyItMattersEn: 'Correct hot/neutral/ground polarity and GFCI protection in wet areas prevent shock hazards and pass final inspection.',
+    whyItMattersEs: 'Conectar bien fase, neutro y tierra (y GFCI en zonas húmedas) evita descargas y aprueba la inspección final.',
+  },
+  'conductos-aire': {
+    specDecodedEn: 'HVAC Supply/Return Trunk (e.g., 24x12 SA / RA) = rectangular sheet-metal duct dimensions in inches.',
+    specDecodedEs: 'Ducto principal HVAC (ej. 24x12 SA / RA) = medidas en pulgadas del ducto metálico de suministro o retorno.',
+    whyItMattersEn: 'Proper sizing, sealing, and hangers prevent air leaks, noisy vibration, and uneven heating or cooling across suites.',
+    whyItMattersEs: 'Un buen sellado y soporte evita fugas de aire, ruidos y zonas mal climatizadas en el edificio.',
+  },
+  'charola-portacables': {
+    specDecodedEn: 'LV Cable Tray = overhead ladder rack routing low-voltage data, fire alarm, and BMS control cabling.',
+    specDecodedEs: 'Charola LV = bandeja elevada tipo escalera para cables de datos, alarma contra incendio y control.',
+    whyItMattersEn: 'Keeps low-voltage cabling separated from high-voltage power to prevent signal interference and simplify maintenance.',
+    whyItMattersEs: 'Separa los cables de bajo voltaje de la alta tensión para evitar interferencias y facilitar el mantenimiento.',
+  },
+  'difusor-aire': {
+    specDecodedEn: 'SAD (Supply Air Diffuser, e.g., 24x24 lay-in, 250 CFM) = ceiling air outlet rated by airflow in cubic feet/min.',
+    specDecodedEs: 'SAD (Difusor de suministro, ej. 24x24, 250 CFM) = salida en plafón calibrada por flujo de aire.',
+    whyItMattersEn: 'Balances airflow evenly across occupied rooms without drafts so the mechanical system passes TAB balancing.',
+    whyItMattersEs: 'Distribuye el aire parejo sin corrientes molestas y permite aprobar el balanceo mecánico.',
+  },
+  rociador: {
+    specDecodedEn: 'NFPA 13 Fire Sprinkler Head = heat-sensitive fusible/glass-bulb head spaced strictly by hazard coverage area.',
+    specDecodedEs: 'Rociador NFPA 13 = cabeza contra incendio activada por calor con separación estricta por área de cobertura.',
+    whyItMattersEn: 'Controls fire spread automatically in seconds; any obstruction or wrong ceiling clearance fails fire marshal inspection.',
+    whyItMattersEs: 'Controla un incendio automáticamente en segundos; cualquier obstrucción reprueba la inspección de bomberos.',
+  },
+  'reticula-plafon': {
+    specDecodedEn: 'ACT (Acoustic Ceiling Tile) 2x2 or 2x4 T-Bar Grid = suspended metal framing hung with seismic splay wires.',
+    specDecodedEs: 'ACT (Plafón acústico) en retícula T de 2x2 o 2x4 = estructura suspendida con alambres antisísmicos.',
+    whyItMattersEn: 'Conceals overhead MEP runs while staying removable for service—and seismic bracing prevents collapse in earthquakes.',
+    whyItMattersEs: 'Oculta ductos y tuberías dejando acceso para servicio; los tirantes sísmicos evitan que colapse en un sismo.',
+  },
+  'tablero-electrico': {
+    specDecodedEn: 'Panelboard (e.g., 277/480V or 120/208V 3-Phase) = commercial breaker panel fed from building switchgear.',
+    specDecodedEs: 'Tablero comercial (ej. 277/480V o 120/208V trifásico) = panel de circuitos alimentado desde la subestación.',
+    whyItMattersEn: 'Requires accurate circuit directory labeling and strict working clearance to prevent arc-flash injuries during service.',
+    whyItMattersEs: 'Exige directorio de circuitos exacto y espacio libre reglamentario para evitar lesiones por arco eléctrico.',
+  },
+  'valvula-cierre': {
+    specDecodedEn: 'ISO / OS&Y Isolation Valve = mechanical riser or branch shutoff valve (often tamper-monitored on fire risers).',
+    specDecodedEs: 'Válvula de aislamiento (ISO / OS&Y) = llave mecánica en montante o ramal para aislar tramos del sistema.',
+    whyItMattersEn: 'Allows maintenance teams to isolate one floor or mechanical zone without draining the entire building riser.',
+    whyItMattersEs: 'Permite aislar un piso o zona mecánica para mantenimiento sin vaciar toda la tubería del edificio.',
+  },
+  'acristalamiento-cortafuego': {
+    specDecodedEn: 'UL Fire-Rated Glazing (e.g., 60-MIN or 90-MIN rated glass & steel frame assembly tested per UL 263/UL 9).',
+    specDecodedEs: 'Vidrio cortafuego certificado UL (ej. 60 o 90 min) = cristal especial en marco de acero probado contra fuego.',
+    whyItMattersEn: 'Contains flames, smoke, and radiant heat along exit corridors so occupants can evacuate safely during a fire.',
+    whyItMattersEs: 'Contiene llamas, humo y calor en pasillos de salida para que las personas evacúen con seguridad en un incendio.',
+  },
+};
+
+export function getSpecDecoded(
+  item: { id?: string; specDecodedEn?: string; specDecodedEs?: string },
+  lang: InterfaceLang
+): string {
+  const direct = lang === 'en' ? item.specDecodedEn : item.specDecodedEs;
+  if (typeof direct === 'string') {
+    return direct.trim();
+  }
+  const builtIn = item.id ? BUILT_IN_LITERACY_NOTES[item.id] : undefined;
+  if (builtIn) {
+    return (lang === 'en' ? builtIn.specDecodedEn : builtIn.specDecodedEs).trim();
+  }
+  return '';
+}
+
+export function getWhyItMatters(
+  item: { id?: string; whyItMattersEn?: string; whyItMattersEs?: string; fieldNote?: string },
+  lang: InterfaceLang
+): string {
+  const direct = lang === 'en' ? item.whyItMattersEn : item.whyItMattersEs;
+  if (typeof direct === 'string' && direct.trim()) {
+    return direct.trim();
+  }
+  const builtIn = item.id ? BUILT_IN_LITERACY_NOTES[item.id] : undefined;
+  if (builtIn) {
+    return (lang === 'en' ? builtIn.whyItMattersEn : builtIn.whyItMattersEs).trim();
+  }
+  return (item.fieldNote ?? '').trim();
 }
 
 export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
@@ -166,8 +429,8 @@ export const BLUEPRINT_LEVELS: BlueprintLevel[] = [
   {
     id: 'estructura-techo',
     sheetNumber: 'S-1',
-    title: 'MEP',
-    subtitle: 'Structural & HVAC',
+    title: 'Framing',
+    subtitle: 'Rafters, Headers & Jambs',
     scaleLabel: 'ESC 1:50',
     viewBoxWidth: 1000,
     viewBoxHeight: 660,

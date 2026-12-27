@@ -710,7 +710,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                   tabIndex={disabled ? -1 : 0}
                   aria-label={
                     mode === 'estudio'
-                      ? direction === 'bilingual'
+                      ? direction === 'bilingual' || direction === 'plan-reading'
                         ? getTargetTerm(hotspot, direction, region)
                         : `${getTargetTerm(hotspot, direction, region)} (${
                             direction === 'es-en' ? formatCallout(hotspot, region) : hotspot.english
@@ -945,7 +945,9 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                 fill="#ffffff"
               >
                 {feedback.type === 'correct'
-                  ? `+${feedback.pointsDelta ?? 100}`
+                  ? feedback.pointsDelta !== undefined
+                    ? `+${feedback.pointsDelta}`
+                    : '✓'
                   : feedback.timeDelta
                     ? `${feedback.timeDelta}s`
                     : wrongLabel}

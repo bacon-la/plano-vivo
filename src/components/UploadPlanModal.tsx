@@ -5,6 +5,7 @@ import {
   Crop,
   FileText,
   FileUp,
+  FolderPlus,
   Image as ImageIcon,
   KeyRound,
   Loader2,
@@ -14,17 +15,26 @@ import {
 } from 'lucide-react';
 import * as pdfjsLib from 'pdfjs-dist';
 import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
-import { TRADE_TAGS, type TradeTag } from '../data/blueprints';
+import { TRADE_TAGS, type InterfaceLang, type TradeTag } from '../data/blueprints';
 import { hasStoredApiKey, scanPlanImage } from '../services/planScanner';
-import { saveCustomPlan, type CustomPlanDeck } from '../utils/customPlansDb';
+import {
+  ensureDefaultCustomProject,
+  saveCustomPlan,
+  type CustomPlanDeck,
+  type UserProject,
+} from '../utils/customPlansDb';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
 interface UploadPlanModalProps {
   hasApiKey: boolean;
+  projects: UserProject[];
+  defaultProjectId: string | null;
+  interfaceLang: InterfaceLang;
   initialFile?: File | null;
+  onCreateProject: (name: string) => Promise<UserProject>;
   onOpenSettings: () => void;
-  onPlanCreated: (plan: CustomPlanDeck) => void;
+  onPlanCreated: (plan: CustomPlanDeck, ensuredProject?: UserProject) => void;
   onClose: () => void;
 }
 
@@ -65,11 +75,16 @@ function deriveSheetCode(trade: TradeTag, title: string): string {
 
 export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
   hasApiKey,
+  projects,
+  defaultProjectId,
+  interfaceLang,
   initialFile = null,
+  onCreateProject,
   onOpenSettings,
   onPlanCreated,
   onClose,
 }) => {
+  const isEs = interfaceLang === 'es';
   const [sourceImageUrl, setSourceImageUrl] = useState<string | null>(null);
   const [sourceDims, setSourceDims] = useState<{ w: number; h: number } | null>(null);
   const [fileName, setFileName] = useState<string>('');
@@ -94,6 +109,16 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
     stageHeight: number;
   } | null>(null);
 
+  // Project assignment state
+  const [selectedProjectId, setSelectedProjectId] = useState<string>(
+    () =>
+      (defaultProjectId && projects.some((p) => p.id === defaultProjectId)
+        ? defaultProjectId
+        : projects[0]?.id) ?? ''
+  );
+  const [creatingNewProject, setCreatingNewProject] = useState<boolean>(false);
+  const [newProjectName, setNewProjectName] = useState<string>('');
+
   // Deck metadata
   const [deckTitle, setDeckTitle] = useState<string>('');
   const [trade, setTrade] = useState<TradeTag>('Framing');
@@ -101,6 +126,16 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
   // Scanning state
   const [scanning, setScanning] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedProjectId && projects.length > 0) {
+      setSelectedProjectId(
+        defaultProjectId && projects.some((p) => p.id === defaultProjectId)
+          ? defaultProjectId
+          : projects[0].id
+      );
+    }
+  }, [projects, defaultProjectId, selectedProjectId]);
 
   const photoInputRef = useRef<HTMLInputElement | null>(null);
   const pdfInputRef = useRef<HTMLInputElement | null>(null);
@@ -369,16 +404,33 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
     };
   }, [sourceImageUrl, sourceDims, crop]);
 
+  const handleQuickCreateProject = async () => {
+    const trimmed = newProjectName.trim();
+    if (!trimmed) return;
+    const created = await onCreateProject(trimmed);
+    setSelectedProjectId(created.id);
+    setNewProjectName('');
+    setCreatingNewProject(false);
+  };
+
   const handleScanAndCreate = async () => {
     setErrorMsg(null);
 
     if (!sourceImageUrl) {
-      setErrorMsg('Sube un archivo PDF o una captura de tu plano primero.');
+      setErrorMsg(
+        isEs
+          ? 'Sube un archivo PDF o una captura de tu plano primero.'
+          : 'Upload a PDF or plan photo first.'
+      );
       return;
     }
 
     if (!hasStoredApiKey()) {
-      setErrorMsg('Configura tu clave API de Gemini en Ajustes (⚙️) para escanear planos.');
+      setErrorMsg(
+        isEs
+          ? 'Configura tu clave API de Gemini en Ajustes (⚙️) para escanear planos.'
+          : 'Add your Gemini API key in Settings (⚙️) to scan plans.'
+      );
       return;
     }
 
@@ -386,11 +438,23 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
 
     setScanning(true);
     try {
+      let targetProjectId = selectedProjectId;
+      let ensuredProject: UserProject | undefined;
+
+      if (creatingNewProject && newProjectName.trim()) {
+        ensuredProject = await onCreateProject(newProjectName.trim());
+        targetProjectId = ensuredProject.id;
+      } else if (!targetProjectId) {
+        ensuredProject = await ensureDefaultCustomProject(isEs ? 'Mis Planos' : 'My Plans');
+        targetProjectId = ensuredProject.id;
+      }
+
       const cropped = await generateCroppedImage();
       const callouts = await scanPlanImage(cropped.dataUrl, trade);
 
       const deck: CustomPlanDeck = {
         id: `plan-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        projectId: targetProjectId,
         title: finalTitle,
         sheetCode: deriveSheetCode(trade, finalTitle),
         trade,
@@ -402,14 +466,18 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
       };
 
       await saveCustomPlan(deck);
-      onPlanCreated(deck);
+      onPlanCreated(deck, ensuredProject);
     } catch (err) {
       const msg =
         err instanceof Error
           ? err.message === 'NO_API_KEY'
-            ? 'Configura tu clave API de Gemini en Ajustes (⚙️) antes de escanear.'
+            ? isEs
+              ? 'Configura tu clave API de Gemini en Ajustes (⚙️) antes de escanear.'
+              : 'Configure your Gemini API key in Settings (⚙️) before scanning.'
             : err.message
-          : 'Ocurrió un error al escanear el plano.';
+          : isEs
+            ? 'Ocurrió un error al escanear el plano.'
+            : 'An error occurred while scanning the plan.';
       setErrorMsg(msg);
     } finally {
       setScanning(false);
@@ -730,14 +798,90 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
             </div>
           )}
 
-          {/* Step 2: Deck Title + Trade Tag */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+          {/* Step 2: Project Selector (defaults to active custom project or quick-create) */}
+          <div className="space-y-1.5 pt-1">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="upload-project-select"
+                className="font-mono-tech text-xs font-bold text-[#0f172a]"
+              >
+                {isEs ? 'Proyecto destino' : 'Project'}
+              </label>
+              <button
+                type="button"
+                disabled={scanning}
+                onClick={() => setCreatingNewProject((prev) => !prev)}
+                className="inline-flex items-center gap-1 font-mono-tech text-[11px] font-bold text-[#0d9488] hover:text-[#0f766e] disabled:opacity-40 transition"
+              >
+                <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>
+                  {creatingNewProject
+                    ? isEs
+                      ? 'Usar existente'
+                      : 'Pick existing'
+                    : isEs
+                      ? '+ Nuevo Proyecto'
+                      : '+ New Project'}
+                </span>
+              </button>
+            </div>
+
+            {creatingNewProject ? (
+              <div className="flex items-center gap-2">
+                <input
+                  type="text"
+                  value={newProjectName}
+                  onChange={(e) => setNewProjectName(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      void handleQuickCreateProject();
+                    }
+                  }}
+                  placeholder={isEs ? 'Ej. Remodelación McDougall' : 'e.g. McDougall Remodel'}
+                  disabled={scanning}
+                  className="flex-1 min-h-[42px] rounded-md border border-[#0d9488] bg-white px-3 py-2 text-sm text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20"
+                />
+                <button
+                  type="button"
+                  disabled={scanning || !newProjectName.trim()}
+                  onClick={() => void handleQuickCreateProject()}
+                  className="min-h-[42px] px-3.5 rounded-md bg-[#0d9488] text-white text-xs font-semibold hover:bg-[#0f766e] disabled:opacity-40 transition whitespace-nowrap"
+                >
+                  {isEs ? 'Crear' : 'Create'}
+                </button>
+              </div>
+            ) : (
+              <select
+                id="upload-project-select"
+                value={selectedProjectId}
+                onChange={(e) => setSelectedProjectId(e.target.value)}
+                disabled={scanning}
+                className="w-full min-h-[42px] rounded-md border border-[#cbd5e1] bg-white px-3 py-2 text-sm text-[#0f172a] focus:border-[#0d9488] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20"
+              >
+                {projects.length === 0 ? (
+                  <option value="">
+                    {isEs ? 'Mis Planos (se creará automáticamente)' : 'My Plans (auto-created)'}
+                  </option>
+                ) : (
+                  projects.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name}
+                    </option>
+                  ))
+                )}
+              </select>
+            )}
+          </div>
+
+          {/* Step 3: Deck Title + Trade Tag */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <label
                 htmlFor="custom-deck-title"
                 className="font-mono-tech text-xs font-bold text-[#0f172a]"
               >
-                Título del plano
+                {isEs ? 'Título del plano' : 'Sheet Title'}
               </label>
               <input
                 id="custom-deck-title"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import {
   BookOpen,
   BookText,
@@ -6,8 +6,11 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  FileText,
   FolderOpen,
-  Heart,
+  FolderPlus,
+  Image as ImageIcon,
+  Layers,
   Play,
   Plus,
   RotateCcw,
@@ -24,15 +27,16 @@ import {
   getDefinition,
   getLevelById,
   getReferenceTerm,
+  getSpecDecoded,
   getTargetTerm,
   REGION_META,
   type BilingualQuizStyle,
   type BlueprintHotspot,
   type DefinitionLang,
   type GameMode,
+  type InterfaceLang,
   type LearningDirection,
   type LevelId,
-  type ProficiencyLevel,
   type RegionCode,
 } from './data/blueprints';
 import { BlueprintCanvas, type CanvasFeedback } from './components/BlueprintCanvas';
@@ -46,32 +50,40 @@ import { SettingsModal } from './components/SettingsModal';
 import { UploadPlanModal } from './components/UploadPlanModal';
 import { hasStoredApiKey } from './services/planScanner';
 import {
+  createProject,
   deleteCalloutFromPlan,
   deleteCustomPlan,
-  getAllCustomPlans,
+  deleteProjectAndPlans,
+  loadProjectsAndPlans,
+  PRACTICE_PROJECT_ID,
   type CustomPlanCallout,
   type CustomPlanDeck,
+  type UserProject,
 } from './utils/customPlansDb';
 import { getUiCopy } from './utils/i18n';
 import { playCompleteSound, playCorrectSound, playTapSound, playWrongSound } from './utils/sound';
 import { speakBilingualPair, speakEnglish, speakSpanish, stopSpeaking } from './utils/speech';
 import {
   buildPrioritizedQueue,
+  deleteSheetMastery,
   hasStoredLearningDirection,
+  loadActiveProjectId,
   loadLearningDirection,
   loadProgress,
+  loadSheetMastery,
   pickWeightedNextHotspot,
   recordHit,
   recordMiss,
+  recordSheetMastery,
+  saveActiveProjectId,
   saveLearningDirection,
   saveProgress,
-  scoreKey,
-  updateHighScore,
   type PersistedProgress,
+  type SheetMasteryMap,
+  type SheetMasteryRecord,
 } from './utils/storage';
 
 const RAPIDO_DURATION_SEC = 60;
-const MAX_LIVES = 3;
 
 type ActiveSource =
   | { kind: 'builtin'; levelId: LevelId }
@@ -79,11 +91,37 @@ type ActiveSource =
 
 type ActiveVocabItem = BlueprintHotspot | CustomPlanCallout;
 
-function streakMultiplier(streak: number): number {
-  if (streak >= 8) return 3;
-  if (streak >= 5) return 2;
-  if (streak >= 3) return 1.5;
-  return 1;
+function renderMasteryStars(
+  record: SheetMasteryRecord | undefined,
+  variant: 'dark-tab' | 'light-tab' | 'card'
+) {
+  if (!record || record.completions <= 0 || record.stars <= 0) return null;
+  const filled = '★'.repeat(record.stars);
+  const empty = '☆'.repeat(Math.max(0, 5 - record.stars));
+  const emptyColor = variant === 'dark-tab' ? 'text-[#64748b]' : 'text-[#cbd5e1]';
+  const pctColor =
+    variant === 'dark-tab'
+      ? record.stars === 5
+        ? 'text-[#5eead4]'
+        : 'text-[#e2e8f0]'
+      : record.stars === 5
+        ? 'text-[#15803d]'
+        : 'text-[#475569]';
+
+  return (
+    <span
+      aria-label={`${record.stars} of 5 stars, ${record.bestAccuracy}% best`}
+      className={`inline-flex items-center gap-1 font-mono-tech tabular-nums leading-none shrink-0 ${
+        variant === 'card' ? 'text-[11px]' : 'text-[10px]'
+      }`}
+    >
+      <span className="tracking-[-0.06em]" aria-hidden="true">
+        <span className="text-[#f59e0b]">{filled}</span>
+        <span className={emptyColor}>{empty}</span>
+      </span>
+      <span className={`font-bold ${pctColor}`}>{record.bestAccuracy}%</span>
+    </span>
+  );
 }
 
 export default function App() {
@@ -92,39 +130,44 @@ export default function App() {
     () => !hasStoredLearningDirection()
   );
   const [progress, setProgress] = useState<PersistedProgress>(() => loadProgress());
+  const [sheetMastery, setSheetMastery] = useState<SheetMasteryMap>(() => loadSheetMastery());
   const [activeSource, setActiveSource] = useState<ActiveSource>({
     kind: 'builtin',
     levelId: 'estructura-techo',
   });
   const [mode, setMode] = useState<GameMode>('identificar');
 
-  // Custom user-uploaded plans loaded from IndexedDB
+  // Projects & custom user-uploaded plans loaded from IndexedDB
+  const [projects, setProjects] = useState<UserProject[]>([]);
+  const [activeProjectId, setActiveProjectId] = useState<string>(
+    () => loadActiveProjectId() ?? PRACTICE_PROJECT_ID
+  );
   const [customPlans, setCustomPlans] = useState<CustomPlanDeck[]>([]);
-  const [showMyPlansMenu, setShowMyPlansMenu] = useState(false);
+  const [showProjectMenu, setShowProjectMenu] = useState(false);
+  const [creatingProjectInMenu, setCreatingProjectInMenu] = useState(false);
+  const [newProjectNameInMenu, setNewProjectNameInMenu] = useState('');
+  const [creatingProjectBusy, setCreatingProjectBusy] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [pendingSharedFile, setPendingSharedFile] = useState<File | null>(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [hasApiKey, setHasApiKey] = useState<boolean>(() => hasStoredApiKey());
-  const myPlansDropdownRef = useRef<HTMLDivElement | null>(null);
+  const projectDropdownRef = useRef<HTMLDivElement | null>(null);
+  const emptyPhotoInputRef = useRef<HTMLInputElement | null>(null);
+  const emptyPdfInputRef = useRef<HTMLInputElement | null>(null);
 
   const region = progress.region;
+  const interfaceLang = progress.interfaceLang;
   const definitionLang = progress.definitionLang;
   const proficiency = progress.proficiency;
   const bilingualQuizStyle = progress.bilingualQuizStyle;
   const audioEnabled = progress.voiceEnabled;
   const isBilingual = direction === 'bilingual';
+  const isPlanReading = direction === 'plan-reading';
   const isBilingualFunctionTest = isBilingual && bilingualQuizStyle === 'function-test';
-  const copy = useMemo(() => getUiCopy(proficiency, direction), [proficiency, direction]);
-
-  useEffect(() => {
-    let active = true;
-    getAllCustomPlans().then((plans) => {
-      if (active) setCustomPlans(plans);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
+  const copy = useMemo(
+    () => getUiCopy(proficiency, direction, interfaceLang),
+    [proficiency, direction, interfaceLang]
+  );
 
   // Auto-open shared images/PDFs sent via Android Web Share Target (?shared=1)
   useEffect(() => {
@@ -200,27 +243,69 @@ export default function App() {
     };
   }, []);
 
-  // Close Mis Planos dropdown when clicking outside
+  // Close Project Switcher dropdown on outside click or Escape
   useEffect(() => {
-    if (!showMyPlansMenu) return;
+    if (!showProjectMenu) return;
     const handlePointerDown = (e: PointerEvent) => {
       if (
-        myPlansDropdownRef.current &&
-        !myPlansDropdownRef.current.contains(e.target as Node)
+        projectDropdownRef.current &&
+        !projectDropdownRef.current.contains(e.target as Node)
       ) {
-        setShowMyPlansMenu(false);
+        setShowProjectMenu(false);
+        setCreatingProjectInMenu(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowProjectMenu(false);
+        setCreatingProjectInMenu(false);
       }
     };
     window.addEventListener('pointerdown', handlePointerDown);
-    return () => window.removeEventListener('pointerdown', handlePointerDown);
-  }, [showMyPlansMenu]);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [showProjectMenu]);
+
+  const isPracticeProject = activeProjectId === PRACTICE_PROJECT_ID;
+
+  const activeProject = useMemo(
+    () => projects.find((p) => p.id === activeProjectId) ?? null,
+    [projects, activeProjectId]
+  );
+
+  const activeProjectName = isPracticeProject
+    ? copy.nav.practiceProject
+    : activeProject?.name ?? copy.nav.practiceProject;
+
+  const activeProjectPlans = useMemo(
+    () =>
+      isPracticeProject
+        ? []
+        : customPlans.filter((p) => p.projectId === activeProjectId),
+    [isPracticeProject, customPlans, activeProjectId]
+  );
+
+  const projectPlanCounts = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const plan of customPlans) {
+      map[plan.projectId] = (map[plan.projectId] ?? 0) + 1;
+    }
+    return map;
+  }, [customPlans]);
+
+  const isEmptyCustomProject = !isPracticeProject && activeProjectPlans.length === 0;
 
   const activeCustomPlan = useMemo(
     () =>
-      activeSource.kind === 'custom'
-        ? customPlans.find((p) => p.id === activeSource.planId) ?? null
+      !isPracticeProject && activeSource.kind === 'custom'
+        ? activeProjectPlans.find((p) => p.id === activeSource.planId) ??
+          activeProjectPlans[0] ??
+          null
         : null,
-    [activeSource, customPlans]
+    [isPracticeProject, activeSource, activeProjectPlans]
   );
 
   const builtInLevel = useMemo(
@@ -231,7 +316,7 @@ export default function App() {
     [activeSource]
   );
 
-  const isCustomActive = activeSource.kind === 'custom' && activeCustomPlan !== null;
+  const isCustomActive = !isPracticeProject && activeCustomPlan !== null;
   const activeSheetId = isCustomActive ? activeCustomPlan.id : builtInLevel.id;
   const activeSheetNumber = isCustomActive
     ? activeCustomPlan.sheetCode
@@ -254,17 +339,18 @@ export default function App() {
   const [rapidoRunning, setRapidoRunning] = useState(false);
   const [timeLeft, setTimeLeft] = useState(RAPIDO_DURATION_SEC);
 
-  const [score, setScore] = useState(0);
   const [streak, setStreak] = useState(0);
-  const [bestStreak, setBestStreak] = useState(0);
-  const [lives, setLives] = useState(MAX_LIVES);
   const [foundIds, setFoundIds] = useState<Set<string>>(() => new Set());
   const [correctCount, setCorrectCount] = useState(0);
   const [totalAttempts, setTotalAttempts] = useState(0);
   const [missedIdsInRound, setMissedIdsInRound] = useState<Set<string>>(() => new Set());
+  const [isMissedDrill, setIsMissedDrill] = useState(false);
 
   const [roundEnded, setRoundEnded] = useState(false);
-  const [isNewHigh, setIsNewHigh] = useState(false);
+  const [finalAccuracy, setFinalAccuracy] = useState(100);
+  const [finalFirstTryCount, setFinalFirstTryCount] = useState(0);
+  const [finalTotalCount, setFinalTotalCount] = useState(0);
+  const [isNewBest, setIsNewBest] = useState(false);
 
   // Two-step preview / aim state
   const [aimedId, setAimedId] = useState<string | null>(null);
@@ -287,6 +373,8 @@ export default function App() {
   const timersRef = useRef<number[]>([]);
   const progressRef = useRef(progress);
   progressRef.current = progress;
+  const sheetMasteryRef = useRef(sheetMastery);
+  sheetMasteryRef.current = sheetMastery;
   const directionRef = useRef(direction);
   directionRef.current = direction;
 
@@ -309,7 +397,17 @@ export default function App() {
     ) => {
       if (!progressRef.current.voiceEnabled) return;
       const reg = overrideRegion ?? progressRef.current.region;
-      if (directionRef.current === 'bilingual') {
+      if (directionRef.current === 'plan-reading') {
+        if (preferFunctionClue) {
+          if (progressRef.current.interfaceLang === 'es') {
+            speakSpanish(item.definitionEs, reg);
+          } else {
+            speakEnglish(item.definitionEn);
+          }
+        } else {
+          speakBilingualPair(item.english, item.variants[reg].spoken, reg);
+        }
+      } else if (directionRef.current === 'bilingual') {
         if (preferFunctionClue && progressRef.current.bilingualQuizStyle === 'function-test') {
           if (progressRef.current.definitionLang === 'es') {
             speakSpanish(item.definitionEs, reg);
@@ -331,7 +429,7 @@ export default function App() {
   const speakTargetManual = useCallback(
     (item: Pick<ActiveVocabItem, 'variants' | 'english'>) => {
       const reg = progressRef.current.region;
-      if (directionRef.current === 'bilingual') {
+      if (directionRef.current === 'bilingual' || directionRef.current === 'plan-reading') {
         speakBilingualPair(item.english, item.variants[reg].spoken, reg);
       } else if (directionRef.current === 'es-en') {
         speakEnglish(item.english);
@@ -370,21 +468,27 @@ export default function App() {
   );
 
   const resetRoundWithItems = useCallback(
-    (items: ActiveVocabItem[], nextMode: GameMode, autoSpeak = false) => {
+    (
+      items: ActiveVocabItem[],
+      nextMode: GameMode,
+      autoSpeak = false,
+      asMissedDrill = false
+    ) => {
       clearFeedbackTimers();
       stopSpeaking();
       const currentMissed = progressRef.current.missedTerms;
 
-      setScore(0);
       setStreak(0);
-      setBestStreak(0);
-      setLives(MAX_LIVES);
       setFoundIds(new Set());
       setCorrectCount(0);
       setTotalAttempts(0);
       setMissedIdsInRound(new Set());
+      setIsMissedDrill(asMissedDrill);
       setRoundEnded(false);
-      setIsNewHigh(false);
+      setFinalAccuracy(100);
+      setFinalFirstTryCount(0);
+      setFinalTotalCount(items.length);
+      setIsNewBest(false);
       setFlashTargetId(null);
       setWrongTapId(null);
       setLastCorrectId(null);
@@ -423,6 +527,40 @@ export default function App() {
     [clearFeedbackTimers, speakTargetIfEnabled]
   );
 
+  // Load projects & custom plans from IndexedDB (auto-migrating legacy plans into a default project)
+  useEffect(() => {
+    let active = true;
+    const defaultProjName = progressRef.current.interfaceLang === 'es' ? 'Mis Planos' : 'My Plans';
+    loadProjectsAndPlans(defaultProjName).then(({ projects: loadedProjects, plans: loadedPlans }) => {
+      if (!active) return;
+      setProjects(loadedProjects);
+      setCustomPlans(loadedPlans);
+
+      const storedProjId = loadActiveProjectId();
+      if (
+        storedProjId &&
+        storedProjId !== PRACTICE_PROJECT_ID &&
+        loadedProjects.some((p) => p.id === storedProjId)
+      ) {
+        setActiveProjectId(storedProjId);
+        const projPlans = loadedPlans.filter((p) => p.projectId === storedProjId);
+        if (projPlans.length > 0) {
+          setActiveSource({ kind: 'custom', planId: projPlans[0].id });
+          resetRoundWithItems(projPlans[0].callouts, 'identificar', false);
+        } else {
+          setActiveSource({ kind: 'custom', planId: '' });
+          resetRoundWithItems([], 'identificar', false);
+        }
+      } else {
+        setActiveProjectId(PRACTICE_PROJECT_ID);
+        saveActiveProjectId(PRACTICE_PROJECT_ID);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [resetRoundWithItems]);
+
   useEffect(() => {
     return () => {
       clearFeedbackTimers();
@@ -430,16 +568,37 @@ export default function App() {
     };
   }, [clearFeedbackTimers]);
 
-  // Finish round helper (used for Identificar completion, Timed 0s, or 0 hearts Game Over)
+  // Finish round helper: calculates Sheet Mastery stars and persists to localStorage (planovivo_mastery)
   const finishRound = useCallback(
-    (roundMode: Exclude<GameMode, 'estudio'>, finalScore: number) => {
+    (
+      accuracyPct: number,
+      firstTryCount: number,
+      totalCount: number,
+      missedIds: string[],
+      partialDrill: boolean
+    ) => {
       setRapidoRunning(false);
       setAimedId(null);
       setDefinitionItemId(null);
+      setFinalAccuracy(accuracyPct);
+      setFinalFirstTryCount(firstTryCount);
+      setFinalTotalCount(totalCount);
+
+      if (totalCount > 0) {
+        const result = recordSheetMastery(
+          sheetMasteryRef.current,
+          activeSheetId,
+          accuracyPct,
+          missedIds,
+          partialDrill
+        );
+        setSheetMastery(result.mastery);
+        setIsNewBest(result.isNewBest);
+      } else {
+        setIsNewBest(false);
+      }
+
       setRoundEnded(true);
-      const result = updateHighScore(progressRef.current, activeSheetId, roundMode, finalScore);
-      setProgress(result.progress);
-      setIsNewHigh(result.isNewHigh);
       if (progressRef.current.sfxEnabled) playCompleteSound();
     },
     [activeSheetId]
@@ -485,20 +644,120 @@ export default function App() {
   // Finish Rápido sprint when timer reaches 0
   useEffect(() => {
     if (!isCustomActive && mode === 'rapido' && rapidoRunning && timeLeft <= 0 && !roundEnded) {
-      finishRound('rapido', score);
+      const rapidoAcc =
+        totalAttempts > 0 ? Math.round((correctCount / totalAttempts) * 100) : 0;
+      finishRound(rapidoAcc, correctCount, totalAttempts, Array.from(missedIdsInRound), false);
     }
-  }, [isCustomActive, mode, rapidoRunning, timeLeft, roundEnded, score, finishRound]);
+  }, [
+    isCustomActive,
+    mode,
+    rapidoRunning,
+    timeLeft,
+    roundEnded,
+    correctCount,
+    totalAttempts,
+    missedIdsInRound,
+    finishRound,
+  ]);
+
+  const handleCreateProject = useCallback(async (name: string): Promise<UserProject> => {
+    const created = await createProject(name);
+    setProjects((prev) => [created, ...prev.filter((p) => p.id !== created.id)]);
+    return created;
+  }, []);
+
+  const handleSelectProject = (nextProjectId: string) => {
+    setShowProjectMenu(false);
+    setCreatingProjectInMenu(false);
+    if (nextProjectId === activeProjectId) return;
+
+    setActiveProjectId(nextProjectId);
+    saveActiveProjectId(nextProjectId);
+
+    if (nextProjectId === PRACTICE_PROJECT_ID) {
+      const first = BLUEPRINT_LEVELS[0];
+      setActiveSource({ kind: 'builtin', levelId: first.id });
+      resetRoundWithItems(first.hotspots, mode, mode === 'identificar');
+      return;
+    }
+
+    const projPlans = customPlans.filter((p) => p.projectId === nextProjectId);
+    const nextMode: GameMode = mode === 'rapido' ? 'identificar' : mode;
+    setMode(nextMode);
+    if (projPlans.length > 0) {
+      setActiveSource({ kind: 'custom', planId: projPlans[0].id });
+      resetRoundWithItems(projPlans[0].callouts, nextMode, nextMode === 'identificar');
+    } else {
+      setActiveSource({ kind: 'custom', planId: '' });
+      resetRoundWithItems([], nextMode, false);
+    }
+  };
+
+  const handleCreateAndSwitchProject = async () => {
+    const trimmed = newProjectNameInMenu.trim();
+    if (!trimmed || creatingProjectBusy) return;
+    setCreatingProjectBusy(true);
+    try {
+      const created = await handleCreateProject(trimmed);
+      setActiveProjectId(created.id);
+      saveActiveProjectId(created.id);
+      setMode('identificar');
+      setActiveSource({ kind: 'custom', planId: '' });
+      resetRoundWithItems([], 'identificar', false);
+      setNewProjectNameInMenu('');
+      setCreatingProjectInMenu(false);
+      setShowProjectMenu(false);
+    } finally {
+      setCreatingProjectBusy(false);
+    }
+  };
+
+  const handleDeleteProject = async (projectId: string) => {
+    const deletedPlanIds = await deleteProjectAndPlans(projectId);
+    setProjects((prev) => prev.filter((p) => p.id !== projectId));
+    setCustomPlans((prev) => prev.filter((p) => p.projectId !== projectId));
+    if (deletedPlanIds.length > 0) {
+      setSheetMastery((prev) => {
+        let next = prev;
+        for (const id of deletedPlanIds) {
+          next = deleteSheetMastery(next, id);
+        }
+        return next;
+      });
+    }
+    if (activeProjectId === projectId) {
+      setActiveProjectId(PRACTICE_PROJECT_ID);
+      saveActiveProjectId(PRACTICE_PROJECT_ID);
+      const first = BLUEPRINT_LEVELS[0];
+      setActiveSource({ kind: 'builtin', levelId: first.id });
+      resetRoundWithItems(first.hotspots, mode, mode === 'identificar');
+    }
+  };
 
   const handleSelectBuiltInLevel = (nextId: LevelId) => {
-    setShowMyPlansMenu(false);
-    if (activeSource.kind === 'builtin' && activeSource.levelId === nextId) return;
+    setShowProjectMenu(false);
+    if (
+      activeProjectId === PRACTICE_PROJECT_ID &&
+      activeSource.kind === 'builtin' &&
+      activeSource.levelId === nextId
+    ) {
+      return;
+    }
+    if (activeProjectId !== PRACTICE_PROJECT_ID) {
+      setActiveProjectId(PRACTICE_PROJECT_ID);
+      saveActiveProjectId(PRACTICE_PROJECT_ID);
+    }
     setActiveSource({ kind: 'builtin', levelId: nextId });
     const lvl = getLevelById(nextId);
     resetRoundWithItems(lvl.hotspots, mode, mode === 'identificar');
   };
 
   const handleSelectCustomPlan = (plan: CustomPlanDeck, forcedMode?: 'identificar' | 'estudio') => {
-    setShowMyPlansMenu(false);
+    setShowProjectMenu(false);
+    if (activeProjectId !== plan.projectId) {
+      setActiveProjectId(plan.projectId);
+      saveActiveProjectId(plan.projectId);
+    }
     const nextMode: GameMode =
       forcedMode ?? (mode === 'rapido' ? 'identificar' : mode);
     setActiveSource({ kind: 'custom', planId: plan.id });
@@ -506,20 +765,43 @@ export default function App() {
     resetRoundWithItems(plan.callouts, nextMode, nextMode === 'identificar');
   };
 
-  const handlePlanCreated = (plan: CustomPlanDeck) => {
+  const handlePlanCreated = (plan: CustomPlanDeck, ensuredProject?: UserProject) => {
+    if (ensuredProject) {
+      setProjects((prev) => [ensuredProject, ...prev.filter((p) => p.id !== ensuredProject.id)]);
+    }
     setCustomPlans((prev) => [plan, ...prev.filter((p) => p.id !== plan.id)]);
+    setActiveProjectId(plan.projectId);
+    saveActiveProjectId(plan.projectId);
     setPendingSharedFile(null);
     setShowUploadModal(false);
     handleSelectCustomPlan(plan, 'identificar');
   };
 
+  const handleEmptyProjectQuickFile = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setPendingSharedFile(file);
+    setShowUploadModal(true);
+  };
+
   const handleDeleteCustomPlan = async (planId: string) => {
     await deleteCustomPlan(planId);
+    const remainingInProject = customPlans.filter(
+      (p) => p.projectId === activeProjectId && p.id !== planId
+    );
     setCustomPlans((prev) => prev.filter((p) => p.id !== planId));
+    setSheetMastery((prev) => deleteSheetMastery(prev, planId));
     if (activeSource.kind === 'custom' && activeSource.planId === planId) {
-      const fallback = getLevelById('estructura-techo');
-      setActiveSource({ kind: 'builtin', levelId: fallback.id });
-      resetRoundWithItems(fallback.hotspots, mode, mode === 'identificar');
+      if (remainingInProject.length > 0) {
+        const nextPlan = remainingInProject[0];
+        const nextMode: GameMode = mode === 'rapido' ? 'identificar' : mode;
+        setActiveSource({ kind: 'custom', planId: nextPlan.id });
+        resetRoundWithItems(nextPlan.callouts, nextMode, nextMode === 'identificar');
+      } else {
+        setActiveSource({ kind: 'custom', planId: '' });
+        resetRoundWithItems([], 'identificar', false);
+      }
     }
   };
 
@@ -569,6 +851,20 @@ export default function App() {
     });
   }, []);
 
+  const handleChangeInterfaceLang = useCallback((nextLang: InterfaceLang) => {
+    stopSpeaking();
+    setProgress((prev) => {
+      if (prev.interfaceLang === nextLang && prev.definitionLang === nextLang) return prev;
+      const updated: PersistedProgress = {
+        ...prev,
+        interfaceLang: nextLang,
+        definitionLang: nextLang,
+      };
+      saveProgress(updated);
+      return updated;
+    });
+  }, []);
+
   const handleChangeDirection = useCallback((nextDirection: LearningDirection) => {
     stopSpeaking();
     saveLearningDirection(nextDirection);
@@ -576,7 +872,10 @@ export default function App() {
     setDirection(nextDirection);
     setBannerStatus(null);
     setProgress((prev) => {
-      const nextDefLang = getDefaultDefinitionLang(nextDirection, prev.proficiency);
+      const nextDefLang =
+        nextDirection === 'plan-reading' || nextDirection === 'bilingual'
+          ? prev.interfaceLang
+          : getDefaultDefinitionLang(nextDirection, prev.proficiency);
       if (prev.definitionLang === nextDefLang) return prev;
       const updated: PersistedProgress = {
         ...prev,
@@ -588,25 +887,29 @@ export default function App() {
   }, []);
 
   const handleSelectOnboardingDirection = useCallback(
-    (nextDirection: LearningDirection) => {
-      handleChangeDirection(nextDirection);
+    (nextDirection: LearningDirection, nextInterfaceLang: InterfaceLang) => {
+      stopSpeaking();
+      saveLearningDirection(nextDirection);
+      directionRef.current = nextDirection;
+      setDirection(nextDirection);
+      setBannerStatus(null);
+      setProgress((prev) => {
+        const nextDefLang =
+          nextDirection === 'plan-reading' || nextDirection === 'bilingual'
+            ? nextInterfaceLang
+            : getDefaultDefinitionLang(nextDirection, prev.proficiency);
+        const updated: PersistedProgress = {
+          ...prev,
+          interfaceLang: nextInterfaceLang,
+          definitionLang: nextDefLang,
+        };
+        saveProgress(updated);
+        return updated;
+      });
       setShowDirectionOnboarding(false);
     },
-    [handleChangeDirection]
+    []
   );
-
-  const handleChangeProficiency = useCallback((nextProficiency: ProficiencyLevel) => {
-    setProgress((prev) => {
-      const nextDefLang = getDefaultDefinitionLang(directionRef.current, nextProficiency);
-      const updated: PersistedProgress = {
-        ...prev,
-        proficiency: nextProficiency,
-        definitionLang: nextDefLang,
-      };
-      saveProgress(updated);
-      return updated;
-    });
-  }, []);
 
   const handleChangeAutoReadDefinitions = useCallback((enabled: boolean) => {
     if (!enabled) stopSpeaking();
@@ -687,6 +990,7 @@ export default function App() {
           progressRef.current.voiceEnabled &&
           progressRef.current.autoReadDefinitions &&
           (directionRef.current === 'bilingual' ||
+            directionRef.current === 'plan-reading' ||
             progressRef.current.definitionLang === targetDefLang);
         if (!willAutoReadDef) {
           speakTargetIfEnabled(item);
@@ -705,13 +1009,7 @@ export default function App() {
 
       if (isMatch) {
         const nextStreak = streak + 1;
-        const mult = streakMultiplier(nextStreak);
-        const pts = Math.round(100 * mult);
-        const nextScore = score + pts;
-
-        setScore(nextScore);
         setStreak(nextStreak);
-        setBestStreak((b) => Math.max(b, nextStreak));
         setCorrectCount((c) => c + 1);
         setProgress((prev) => recordHit(prev, activeTarget.id));
 
@@ -722,16 +1020,21 @@ export default function App() {
           type: 'correct',
           tappedId: item.id,
           targetId: activeTarget.id,
-          pointsDelta: pts,
           nonce: Date.now(),
         });
         setBannerStatus({
           kind: 'correct',
-          text: `${copy.prompt.correctPrefix} · +${pts} pts · ${getReferenceTerm(
-            activeTarget,
-            direction,
-            region
-          )}`,
+          text:
+            direction === 'plan-reading'
+              ? `${copy.prompt.correctPrefix} · ${activeTarget.english} / ${formatCallout(
+                  activeTarget,
+                  'obra'
+                )}`
+              : `${copy.prompt.correctPrefix} · ${getReferenceTerm(
+                  activeTarget,
+                  direction,
+                  region
+                )}`,
         });
 
         if (progressRef.current.sfxEnabled) playCorrectSound(nextStreak);
@@ -743,9 +1046,18 @@ export default function App() {
 
           const nextIdx = queueIndex + 1;
           if (nextIdx >= queue.length) {
+            const totalOnSheet = queue.length;
+            const firstTryCount = Array.from(nextFound).filter(
+              (id) => !missedIdsInRound.has(id)
+            ).length;
+            const sheetAccuracy =
+              totalOnSheet > 0 ? Math.round((firstTryCount / totalOnSheet) * 100) : 100;
+            const missedList = Array.from(missedIdsInRound);
+            const drillFlag = isMissedDrill;
+
             scheduleTimeout(() => {
               setLastCorrectId(null);
-              finishRound('identificar', nextScore);
+              finishRound(sheetAccuracy, firstTryCount, totalOnSheet, missedList, drillFlag);
             }, 520);
           } else {
             const nextTerm = queue[nextIdx];
@@ -770,9 +1082,7 @@ export default function App() {
           }, 420);
         }
       } else {
-        // Confirmed wrong answer: deduct 1 heart in BOTH Quiz (Identificar) and Timed (Rápido)
-        const nextLives = Math.max(0, lives - 1);
-        setLives(nextLives);
+        // Confirmed wrong answer: flash red briefly, mark missed on 1st try, NEVER end the round
         setStreak(0);
         setProgress((prev) => recordMiss(prev, activeTarget.id));
         setMissedIdsInRound((prev) => {
@@ -787,8 +1097,9 @@ export default function App() {
 
         const tappedLabel = getTargetTerm(item, direction, region);
         const targetLabel =
-          direction === 'bilingual' && progressRef.current.bilingualQuizStyle === 'function-test'
-            ? 'the matching part'
+          direction === 'plan-reading' ||
+          (direction === 'bilingual' && progressRef.current.bilingualQuizStyle === 'function-test')
+            ? copy.prompt.planReadingTargetFallback
             : getTargetTerm(activeTarget, direction, region);
 
         if (mode === 'rapido') {
@@ -804,18 +1115,11 @@ export default function App() {
             kind: 'wrong',
             text: copy.prompt.wrongTapTimed(tappedLabel, targetLabel),
           });
-
-          if (nextLives <= 0) {
-            scheduleTimeout(() => {
-              finishRound('rapido', score);
-            }, 900);
-          } else {
-            scheduleTimeout(() => {
-              setWrongTapId(null);
-              setFlashTargetId(null);
-              setCanvasFeedback(null);
-            }, 1050);
-          }
+          scheduleTimeout(() => {
+            setWrongTapId(null);
+            setFlashTargetId(null);
+            setCanvasFeedback(null);
+          }, 1050);
         } else {
           setCanvasFeedback({
             type: 'wrong',
@@ -827,18 +1131,11 @@ export default function App() {
             kind: 'wrong',
             text: copy.prompt.wrongTapBuiltIn(tappedLabel, targetLabel),
           });
-
-          if (nextLives <= 0) {
-            scheduleTimeout(() => {
-              finishRound('identificar', score);
-            }, 900);
-          } else {
-            scheduleTimeout(() => {
-              setWrongTapId(null);
-              setFlashTargetId(null);
-              setCanvasFeedback(null);
-            }, 1150);
-          }
+          scheduleTimeout(() => {
+            setWrongTapId(null);
+            setFlashTargetId(null);
+            setCanvasFeedback(null);
+          }, 1150);
         }
       }
     },
@@ -848,14 +1145,14 @@ export default function App() {
       rapidoRunning,
       activeTarget,
       streak,
-      score,
       foundIds,
+      missedIdsInRound,
+      isMissedDrill,
       queueIndex,
       queue,
       activeItems,
       direction,
       region,
-      lives,
       copy,
       scheduleTimeout,
       finishRound,
@@ -887,6 +1184,7 @@ export default function App() {
         progressRef.current.voiceEnabled &&
         progressRef.current.autoReadDefinitions &&
         (directionRef.current === 'bilingual' ||
+          directionRef.current === 'plan-reading' ||
           progressRef.current.definitionLang === targetDefLang);
       if (!willAutoReadDef) {
         speakTargetIfEnabled(nextItem);
@@ -895,8 +1193,34 @@ export default function App() {
     [activeItems, studyIndex, speakTargetIfEnabled]
   );
 
-  const currentHighScore =
-    mode === 'estudio' ? 0 : progress.highScores[scoreKey(activeSheetId, mode)] ?? 0;
+  const activeSheetMastery = sheetMastery[activeSheetId];
+
+  // Live first-try accuracy metrics for Top HUD
+  const liveEvaluatedCount = useMemo(() => {
+    if (mode === 'identificar') {
+      const evaluated = new Set<string>();
+      foundIds.forEach((id) => evaluated.add(id));
+      missedIdsInRound.forEach((id) => evaluated.add(id));
+      return evaluated.size;
+    }
+    return totalAttempts;
+  }, [mode, foundIds, missedIdsInRound, totalAttempts]);
+
+  const liveFirstTryCorrectCount = useMemo(() => {
+    if (mode === 'identificar') {
+      let count = 0;
+      foundIds.forEach((id) => {
+        if (!missedIdsInRound.has(id)) count += 1;
+      });
+      return count;
+    }
+    return correctCount;
+  }, [mode, foundIds, missedIdsInRound, correctCount]);
+
+  const liveAccuracyPct =
+    liveEvaluatedCount > 0
+      ? Math.round((liveFirstTryCorrectCount / liveEvaluatedCount) * 100)
+      : 100;
 
   const missedCountsMap = useMemo(() => {
     const map: Record<string, number> = {};
@@ -911,44 +1235,50 @@ export default function App() {
     [activeItems, missedIdsInRound]
   );
 
+  const handlePracticeMissed = useCallback(() => {
+    if (missedInRoundList.length === 0) return;
+    setMode('identificar');
+    resetRoundWithItems(missedInRoundList, 'identificar', true, true);
+  }, [missedInRoundList, resetRoundWithItems]);
+
   const currentBuiltInIdx =
-    activeSource.kind === 'builtin'
+    isPracticeProject && activeSource.kind === 'builtin'
       ? BLUEPRINT_LEVELS.findIndex((l) => l.id === activeSource.levelId)
       : -1;
-  const playableCustomPlans = useMemo(
-    () => customPlans.filter((p) => p.callouts.length > 0),
-    [customPlans]
+  const playableProjectPlans = useMemo(
+    () => activeProjectPlans.filter((p) => p.callouts.length > 0),
+    [activeProjectPlans]
   );
   const currentCustomIdx =
-    activeSource.kind === 'custom'
-      ? playableCustomPlans.findIndex((p) => p.id === activeSource.planId)
+    isCustomActive && activeCustomPlan
+      ? playableProjectPlans.findIndex((p) => p.id === activeCustomPlan.id)
       : -1;
 
-  const isLastSheet = isCustomActive
-    ? currentCustomIdx < 0 || currentCustomIdx >= playableCustomPlans.length - 1
-    : currentBuiltInIdx >= BLUEPRINT_LEVELS.length - 1 && playableCustomPlans.length === 0;
+  const isLastSheet = isPracticeProject
+    ? currentBuiltInIdx >= BLUEPRINT_LEVELS.length - 1
+    : currentCustomIdx < 0 || currentCustomIdx >= playableProjectPlans.length - 1;
 
   const handleAdvanceToNextSheet = () => {
-    if (!isCustomActive) {
+    if (isPracticeProject) {
       if (currentBuiltInIdx >= 0 && currentBuiltInIdx < BLUEPRINT_LEVELS.length - 1) {
         const next = BLUEPRINT_LEVELS[currentBuiltInIdx + 1].id;
         setActiveSource({ kind: 'builtin', levelId: next });
         resetRoundWithItems(getLevelById(next).hotspots, mode, mode === 'identificar');
         return;
       }
-      if (playableCustomPlans.length > 0) {
-        handleSelectCustomPlan(playableCustomPlans[0], 'identificar');
-        return;
-      }
-    } else if (currentCustomIdx >= 0 && currentCustomIdx < playableCustomPlans.length - 1) {
-      handleSelectCustomPlan(playableCustomPlans[currentCustomIdx + 1], 'identificar');
+      const first = BLUEPRINT_LEVELS[0];
+      setActiveSource({ kind: 'builtin', levelId: first.id });
+      resetRoundWithItems(first.hotspots, mode, mode === 'identificar');
       return;
     }
 
-    // Finished the last available sheet: cycle cleanly back to the first sheet (S-1)
-    const first = BLUEPRINT_LEVELS[0];
-    setActiveSource({ kind: 'builtin', levelId: first.id });
-    resetRoundWithItems(first.hotspots, mode, mode === 'identificar');
+    if (playableProjectPlans.length > 0) {
+      const nextIdx =
+        currentCustomIdx >= 0 && currentCustomIdx < playableProjectPlans.length - 1
+          ? currentCustomIdx + 1
+          : 0;
+      handleSelectCustomPlan(playableProjectPlans[nextIdx], 'identificar');
+    }
   };
 
   const isPrioritizedReview =
@@ -975,146 +1305,226 @@ export default function App() {
       <OfflineIndicator />
 
       {/* ================================================================= */}
-      {/* DECLUTTERED ARCHITECTURAL TITLE-BLOCK HEADER                      */}
+      {/* PART 1: CLEAN CAD TITLE-BLOCK HEADER + PROJECT SWITCHER           */}
       {/* ================================================================= */}
       <header className="w-full border-b border-[#cbd5e1] bg-white shrink-0 z-30">
         <div className="mx-auto max-w-7xl px-2.5 sm:px-5 h-12 sm:h-14 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5 lg:gap-4 min-w-0">
-            {/* Wordmark (Neutral Teal accent — no red in neutral chrome) */}
+          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+            {/* Wordmark */}
             <div className="flex items-baseline gap-1.5 shrink-0">
               <span className="font-mono-tech text-base sm:text-lg font-bold tracking-tight text-[#0f172a] whitespace-nowrap">
                 Plano<span className="text-[#0d9488]">Vivo</span>
               </span>
             </div>
 
-            {/* Desktop Architectural Sheet Tabs */}
-            <nav
-              aria-label="Blueprint sheets"
-              className="hidden lg:flex items-center gap-1 rounded-md bg-[#f8fafc] p-0.5 border border-[#cbd5e1]"
-            >
-              {BLUEPRINT_LEVELS.map((lvl) => {
-                const active =
-                  activeSource.kind === 'builtin' && activeSource.levelId === lvl.id;
-                return (
-                  <button
-                    key={lvl.id}
-                    type="button"
-                    onClick={() => handleSelectBuiltInLevel(lvl.id)}
-                    title={`${lvl.sheetNumber} · ${lvl.title} — ${lvl.subtitle}`}
-                    className={`min-h-[32px] px-2.5 rounded text-xs font-medium transition whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-[#0f172a] text-white font-semibold'
-                        : 'text-[#475569] hover:text-[#0f172a] hover:bg-white'
-                    }`}
-                  >
-                    <span className="font-mono-tech mr-1 opacity-80">{lvl.sheetNumber}</span>
-                    {copy.levelTabLabels[lvl.id]}
-                  </button>
-                );
-              })}
+            <span className="text-[#cbd5e1] font-mono-tech text-sm shrink-0" aria-hidden="true">
+              /
+            </span>
 
-              {/* Mis Planos Dropdown Trigger (Desktop) */}
-              <div ref={myPlansDropdownRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowMyPlansMenu((prev) => !prev)}
-                  aria-expanded={showMyPlansMenu}
-                  className={`min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded text-xs font-medium transition whitespace-nowrap shrink-0 ${
-                    isCustomActive
-                      ? 'bg-[#0d9488] text-white font-semibold'
-                      : 'text-[#334155] hover:text-[#0f172a] hover:bg-white'
-                  }`}
-                >
-                  <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>{copy.nav.myPlans}</span>
-                  {customPlans.length > 0 && (
-                    <span className="font-mono-tech text-[11px] opacity-85">
-                      ({customPlans.length})
-                    </span>
-                  )}
-                  <ChevronDown className="w-3 h-3 opacity-75" aria-hidden="true" />
-                </button>
-
-                {showMyPlansMenu && (
-                  <div className="absolute left-0 top-full mt-1.5 w-80 rounded-md border border-[#cbd5e1] bg-white shadow-xl z-40 overflow-hidden">
-                    <div className="px-3 py-2 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between">
-                      <span className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#334155]">
-                        {copy.nav.savedOfflineTitle}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowMyPlansMenu(false);
-                          setShowUploadModal(true);
-                        }}
-                        className="font-mono-tech text-[11px] font-bold text-[#0d9488] hover:underline"
-                      >
-                        {copy.nav.uploadNew}
-                      </button>
-                    </div>
-                    {customPlans.length === 0 ? (
-                      <div className="p-4 text-xs text-[#64748b] space-y-2">
-                        <p>{copy.nav.noCustomPlansLine1}</p>
-                        <p>{copy.nav.noCustomPlansLine2}</p>
-                      </div>
-                    ) : (
-                      <ul className="max-h-72 overflow-y-auto divide-y divide-[#e2e8f0]">
-                        {customPlans.map((plan) => {
-                          const selected =
-                            activeSource.kind === 'custom' && activeSource.planId === plan.id;
-                          return (
-                            <li
-                              key={plan.id}
-                              className={`flex items-center justify-between gap-2 px-3 py-2 ${
-                                selected ? 'bg-[#f0fdfa]' : 'hover:bg-[#f8fafc]'
-                              }`}
-                            >
-                              <button
-                                type="button"
-                                onClick={() => handleSelectCustomPlan(plan)}
-                                className="flex-1 min-w-0 text-left py-0.5"
-                              >
-                                <p className="font-mono-tech text-xs font-bold text-[#0f172a] truncate">
-                                  {plan.sheetCode} · {plan.title}
-                                </p>
-                                <p className="text-[11px] text-[#64748b] truncate">
-                                  {plan.trade} · {plan.callouts.length}{' '}
-                                  {plan.callouts.length === 1
-                                    ? copy.nav.labelUnitSingular
-                                    : copy.nav.labelUnitPlural}
-                                </p>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteCustomPlan(plan.id)}
-                                aria-label={`Delete ${plan.title}`}
-                                title="Delete plan"
-                                className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded text-[#64748b] hover:bg-[#fef2f2] hover:text-[#dc2626] transition shrink-0"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
-                              </button>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* + Subir Plano Tab (Desktop) */}
+            {/* Top-Left Project Selector Dropdown */}
+            <div ref={projectDropdownRef} className="relative min-w-0">
               <button
                 type="button"
                 onClick={() => {
-                  setShowMyPlansMenu(false);
-                  setShowUploadModal(true);
+                  setShowProjectMenu((prev) => !prev);
+                  setCreatingProjectInMenu(false);
                 }}
-                className="min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-xs font-semibold hover:bg-[#ccfbf1] transition whitespace-nowrap shrink-0"
+                aria-expanded={showProjectMenu}
+                aria-haspopup="listbox"
+                className={`min-h-[34px] max-w-[185px] sm:max-w-[260px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-xs font-semibold transition ${
+                  isPracticeProject
+                    ? 'border-[#cbd5e1] bg-[#f8fafc] text-[#0f172a] hover:border-[#0d9488]'
+                    : 'border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1]'
+                }`}
               >
-                <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
-                <span>{copy.nav.uploadPlan}</span>
+                {isPracticeProject ? (
+                  <Layers className="w-3.5 h-3.5 text-[#475569] shrink-0" aria-hidden="true" />
+                ) : (
+                  <FolderOpen className="w-3.5 h-3.5 text-[#0d9488] shrink-0" aria-hidden="true" />
+                )}
+                <span className="truncate">{activeProjectName}</span>
+                <ChevronDown
+                  className={`w-3.5 h-3.5 shrink-0 opacity-75 transition-transform ${
+                    showProjectMenu ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
               </button>
-            </nav>
+
+              {showProjectMenu && (
+                <div className="absolute left-0 top-full mt-1.5 w-[min(20rem,calc(100vw-1.25rem))] rounded-md border border-[#cbd5e1] bg-white shadow-xl z-40 overflow-hidden">
+                  {/* Top Bar: Your Projects + Start New Project */}
+                  <div className="px-3 py-2 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between gap-2">
+                    <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#475569]">
+                      {copy.nav.yourProjects}
+                    </span>
+                    {!creatingProjectInMenu && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCreatingProjectInMenu(true);
+                          setNewProjectNameInMenu('');
+                        }}
+                        className="inline-flex items-center gap-1 font-mono-tech text-[11px] font-bold text-[#0d9488] hover:text-[#0f766e] hover:underline whitespace-nowrap"
+                      >
+                        <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>+ {copy.nav.startNewProject}</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Inline New Project Creator (iframe-safe, no window.prompt) */}
+                  {creatingProjectInMenu && (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleCreateAndSwitchProject();
+                      }}
+                      className="p-2.5 border-b border-[#e2e8f0] bg-[#f0fdfa] space-y-2"
+                    >
+                      <input
+                        type="text"
+                        value={newProjectNameInMenu}
+                        onChange={(e) => setNewProjectNameInMenu(e.target.value)}
+                        placeholder={copy.nav.newProjectPlaceholder}
+                        autoFocus
+                        maxLength={60}
+                        className="w-full min-h-[36px] rounded border border-[#0d9488] bg-white px-2.5 text-xs font-medium text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none"
+                      />
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCreatingProjectInMenu(false);
+                            setNewProjectNameInMenu('');
+                          }}
+                          className="min-h-[30px] px-2.5 rounded border border-[#cbd5e1] bg-white text-[11px] font-semibold text-[#475569] hover:text-[#0f172a]"
+                        >
+                          {copy.nav.cancel}
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={!newProjectNameInMenu.trim() || creatingProjectBusy}
+                          className="min-h-[30px] px-3 rounded bg-[#0d9488] text-white text-[11px] font-bold hover:bg-[#0f766e] disabled:opacity-50"
+                        >
+                          {copy.nav.createProject}
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {/* User Custom Projects List */}
+                  {projects.length === 0 ? (
+                    <div className="px-3 py-3 text-xs text-[#64748b] space-y-2">
+                      <p>{copy.nav.noCustomPlansLine1}</p>
+                      {!creatingProjectInMenu && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCreatingProjectInMenu(true);
+                            setNewProjectNameInMenu('');
+                          }}
+                          className="w-full min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded border border-dashed border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-xs font-semibold hover:bg-[#ccfbf1] transition"
+                        >
+                          <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>+ {copy.nav.startNewProject}</span>
+                        </button>
+                      )}
+                    </div>
+                  ) : (
+                    <ul className="max-h-56 overflow-y-auto divide-y divide-[#f1f5f9]">
+                      {projects.map((proj) => {
+                        const selected = activeProjectId === proj.id;
+                        const count = projectPlanCounts[proj.id] ?? 0;
+                        return (
+                          <li
+                            key={proj.id}
+                            className={`flex items-center justify-between gap-1 px-2 py-1 ${
+                              selected ? 'bg-[#f0fdfa]' : 'hover:bg-[#f8fafc]'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleSelectProject(proj.id)}
+                              className="flex-1 min-w-0 flex items-center gap-2 px-1.5 py-1.5 text-left"
+                            >
+                              <FolderOpen
+                                className={`w-4 h-4 shrink-0 ${
+                                  selected ? 'text-[#0d9488]' : 'text-[#64748b]'
+                                }`}
+                                aria-hidden="true"
+                              />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-xs font-bold text-[#0f172a] truncate">
+                                  {proj.name}
+                                </p>
+                                <p className="font-mono-tech text-[10px] text-[#64748b]">
+                                  {count}{' '}
+                                  {count === 1
+                                    ? copy.nav.sheetUnitSingular
+                                    : copy.nav.sheetUnitPlural}
+                                </p>
+                              </div>
+                              {selected && (
+                                <Check
+                                  className="w-3.5 h-3.5 text-[#0d9488] shrink-0"
+                                  aria-hidden="true"
+                                />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                void handleDeleteProject(proj.id);
+                              }}
+                              aria-label={`${copy.nav.deleteProject}: ${proj.name}`}
+                              title={copy.nav.deleteProject}
+                              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded text-[#94a3b8] hover:bg-[#fef2f2] hover:text-[#dc2626] transition shrink-0"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+
+                  {/* Pinned Built-In Practice Project at Bottom */}
+                  <div className="border-t border-[#cbd5e1] bg-[#f8fafc] p-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleSelectProject(PRACTICE_PROJECT_ID)}
+                      className={`w-full flex items-center gap-2 rounded px-2 py-2 text-left transition ${
+                        isPracticeProject
+                          ? 'bg-[#0f172a] text-white'
+                          : 'text-[#0f172a] hover:bg-white'
+                      }`}
+                    >
+                      <Layers
+                        className={`w-4 h-4 shrink-0 ${
+                          isPracticeProject ? 'text-[#5eead4]' : 'text-[#475569]'
+                        }`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-xs font-bold truncate">{copy.nav.practiceProject}</p>
+                        <p
+                          className={`text-[10px] truncate ${
+                            isPracticeProject ? 'text-[#cbd5e1]' : 'text-[#64748b]'
+                          }`}
+                        >
+                          {copy.nav.practiceProjectSubtitle}
+                        </p>
+                      </div>
+                      {isPracticeProject && (
+                        <Check className="w-3.5 h-3.5 text-[#5eead4] shrink-0" aria-hidden="true" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           {/* Essential Right Controls ONLY: Audio + Settings (⚙️) + PWA Install */}
@@ -1150,235 +1560,212 @@ export default function App() {
       </header>
 
       {/* ================================================================= */}
-      {/* HUD SUB-BAR: Mobile Sheet Tabs + Mode Switcher + 3-Heart Metrics  */}
+      {/* PART 2: ACTIVE PROJECT SHEET STRIP + MODE / MASTERY HUD           */}
       {/* ================================================================= */}
       <div className="w-full border-b border-[#e2e8f0] bg-[#f8fafc] shrink-0 z-20">
-        <div className="mx-auto max-w-7xl px-2.5 sm:px-5 py-1.5 sm:py-2 space-y-1.5 lg:space-y-0 lg:flex lg:items-center lg:justify-between lg:gap-4">
-          {/* Mobile / Tablet Sheet Tabs Row */}
-          <div
-            aria-label="Mobile sheet selector"
-            className="flex lg:hidden items-center gap-1 overflow-x-auto pb-0.5"
+        <div className="mx-auto max-w-7xl px-2.5 sm:px-5 py-1.5 sm:py-2 space-y-1.5">
+          {/* Active Project Sheet Strip (only sheets in the active project + Upload Plan) */}
+          <nav
+            aria-label="Active project sheets"
+            className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
           >
-            {BLUEPRINT_LEVELS.map((lvl) => {
-              const active =
-                activeSource.kind === 'builtin' && activeSource.levelId === lvl.id;
-              return (
-                <button
-                  key={lvl.id}
-                  type="button"
-                  onClick={() => handleSelectBuiltInLevel(lvl.id)}
-                  className={`min-h-[32px] px-2.5 rounded border text-[11px] font-medium transition whitespace-nowrap shrink-0 ${
-                    active
-                      ? 'border-[#0f172a] bg-[#0f172a] text-white font-semibold'
-                      : 'border-[#cbd5e1] bg-white text-[#475569] hover:text-[#0f172a]'
-                  }`}
-                >
-                  <span className="font-mono-tech mr-1">{lvl.sheetNumber}</span>
-                  {copy.levelTabLabels[lvl.id]}
-                </button>
-              );
-            })}
+            {isPracticeProject
+              ? BLUEPRINT_LEVELS.map((lvl) => {
+                  const active =
+                    activeSource.kind === 'builtin' && activeSource.levelId === lvl.id;
+                  const mastery = sheetMastery[lvl.id];
+                  return (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      onClick={() => handleSelectBuiltInLevel(lvl.id)}
+                      title={`${lvl.sheetNumber} · ${lvl.title} — ${lvl.subtitle}`}
+                      className={`min-h-[32px] px-2.5 inline-flex items-center gap-1.5 rounded border text-[11px] sm:text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'border-[#0f172a] bg-[#0f172a] text-white font-semibold'
+                          : 'border-[#cbd5e1] bg-white text-[#475569] hover:text-[#0f172a] hover:border-[#94a3b8]'
+                      }`}
+                    >
+                      <span>
+                        <span className="font-mono-tech mr-1 opacity-85">{lvl.sheetNumber}</span>
+                        {copy.levelTabLabels[lvl.id]}
+                      </span>
+                      {renderMasteryStars(mastery, active ? 'dark-tab' : 'light-tab')}
+                    </button>
+                  );
+                })
+              : activeProjectPlans.map((plan) => {
+                  const active =
+                    isCustomActive && activeCustomPlan?.id === plan.id;
+                  const mastery = sheetMastery[plan.id];
+                  return (
+                    <div
+                      key={plan.id}
+                      className={`min-h-[32px] inline-flex items-center rounded border transition shrink-0 ${
+                        active
+                          ? 'border-[#0f172a] bg-[#0f172a] text-white'
+                          : 'border-[#cbd5e1] bg-white text-[#475569] hover:border-[#94a3b8]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleSelectCustomPlan(plan)}
+                        title={`${plan.sheetCode} · ${plan.title}`}
+                        className="min-h-[30px] pl-2.5 pr-2 inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap"
+                      >
+                        <span className="max-w-[155px] sm:max-w-[200px] truncate">
+                          <span className="font-mono-tech mr-1 opacity-85">{plan.sheetCode}</span>
+                          {plan.title}
+                        </span>
+                        {renderMasteryStars(mastery, active ? 'dark-tab' : 'light-tab')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void handleDeleteCustomPlan(plan.id);
+                        }}
+                        aria-label={`${copy.nav.deleteSheet}: ${plan.title}`}
+                        title={copy.nav.deleteSheet}
+                        className={`min-h-[30px] px-1.5 inline-flex items-center justify-center rounded-r border-l transition ${
+                          active
+                            ? 'border-white/15 text-[#94a3b8] hover:text-[#fca5a5]'
+                            : 'border-[#e2e8f0] text-[#94a3b8] hover:text-[#dc2626]'
+                        }`}
+                      >
+                        <Trash2 className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                  );
+                })}
 
-            <button
-              type="button"
-              onClick={() => setShowMyPlansMenu((prev) => !prev)}
-              className={`min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border text-[11px] font-medium transition whitespace-nowrap shrink-0 ${
-                isCustomActive
-                  ? 'border-[#0d9488] bg-[#0d9488] text-white font-semibold'
-                  : 'border-[#cbd5e1] bg-white text-[#334155]'
-              }`}
-            >
-              <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>
-                {copy.nav.myPlans}
-                {customPlans.length > 0 ? ` (${customPlans.length})` : ''}
-              </span>
-            </button>
-
+            {/* Always-Visible + Upload Plan Button */}
             <button
               type="button"
               onClick={() => setShowUploadModal(true)}
-              className="min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-[11px] font-semibold whitespace-nowrap shrink-0"
+              className="min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-[11px] sm:text-xs font-semibold hover:bg-[#ccfbf1] transition whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
               <span>{copy.nav.uploadPlan}</span>
             </button>
-          </div>
+          </nav>
 
-          {/* Mobile Mis Planos Drawer */}
-          {showMyPlansMenu && (
-            <div className="lg:hidden rounded-md border border-[#cbd5e1] bg-white shadow-sm overflow-hidden">
-              <div className="px-3 py-1.5 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between">
-                <span className="font-mono-tech text-[11px] font-bold uppercase text-[#334155]">
-                  {copy.nav.myPlans} ({customPlans.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setShowMyPlansMenu(false)}
-                  aria-label="Close plans list"
-                  className="p-1 text-[#64748b] hover:text-[#0f172a]"
-                >
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                </button>
-              </div>
-              {customPlans.length === 0 ? (
-                <div className="px-3 py-3 text-xs text-[#64748b]">
-                  {copy.nav.noCustomPlansLine2}
-                </div>
-              ) : (
-                <ul className="max-h-48 overflow-y-auto divide-y divide-[#e2e8f0]">
-                  {customPlans.map((plan) => {
-                    const selected =
-                      activeSource.kind === 'custom' && activeSource.planId === plan.id;
-                    return (
-                      <li
-                        key={plan.id}
-                        className={`flex items-center justify-between gap-2 px-3 py-1.5 ${
-                          selected ? 'bg-[#f0fdfa]' : ''
-                        }`}
-                      >
-                        <button
-                          type="button"
-                          onClick={() => handleSelectCustomPlan(plan)}
-                          className="flex-1 min-w-0 text-left py-1"
-                        >
-                          <p className="font-mono-tech text-xs font-bold text-[#0f172a] truncate">
-                            {plan.sheetCode} · {plan.title}
-                          </p>
-                          <p className="text-[11px] text-[#64748b]">
-                            {plan.trade} · {plan.callouts.length}{' '}
-                            {plan.callouts.length === 1
-                              ? copy.nav.labelUnitSingular
-                              : copy.nav.labelUnitPlural}
-                          </p>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCustomPlan(plan.id)}
-                          aria-label={`Delete ${plan.title}`}
-                          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded text-[#64748b] hover:text-[#dc2626]"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          )}
-
-          <div className="flex flex-wrap items-center justify-between gap-2 lg:flex-1">
-            {/* Mode Selector */}
-            <div
-              role="tablist"
-              aria-label="Game mode"
-              className="flex items-center gap-0.5 rounded-md bg-white p-0.5 border border-[#cbd5e1]"
-            >
-              {availableModes.map((m) => {
-                const active = mode === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    role="tab"
-                    type="button"
-                    aria-selected={active}
-                    onClick={() => handleSelectMode(m.id)}
-                    className={`min-h-[30px] px-2.5 sm:px-3 rounded text-xs font-medium transition whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-[#0d9488] text-white font-semibold'
-                        : 'text-[#475569] hover:text-[#0f172a]'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Clean Unboxed CAD Tabular HUD Metrics (with 3-Heart Lives in Quiz & Timed) */}
-            <div className="flex items-center justify-end gap-2 sm:gap-3 font-mono-tech text-xs text-[#334155]">
-              {mode === 'estudio' ? (
-                <div className="flex items-center gap-2 text-[#475569] min-w-0">
-                  <span className="font-bold text-[#0f172a] truncate max-w-[160px] sm:max-w-xs">
-                    {activeSheetNumber} · {activeSheetTitle}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span className="whitespace-nowrap">
-                    {activeItems.length}{' '}
-                    {isCustomActive ? copy.nav.labelUnitPlural : copy.nav.partUnitPlural}
-                  </span>
-                </div>
-              ) : (
-                <>
-                  <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap justify-end">
-                    <span>
-                      <span className="text-[#64748b] mr-1">{copy.hud.pts}</span>
-                      <strong className="text-[#0f172a]">{score}</strong>
-                    </span>
-                    <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
-                    <span>
-                      <span className="text-[#64748b] mr-1">{copy.hud.streak}</span>
-                      <strong className={streak >= 3 ? 'text-[#16a34a]' : 'text-[#0f172a]'}>
-                        {streak}
-                      </strong>
-                      {streakMultiplier(streak) > 1 && (
-                        <span className="text-[#16a34a] ml-1">×{streakMultiplier(streak)}</span>
-                      )}
-                    </span>
-
-                    {mode === 'identificar' ? (
-                      <>
-                        <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
-                        <span className="text-[#0d9488] font-bold">
-                          {foundIds.size}/{queue.length}
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
-                        <span
-                          className={`font-bold ${
-                            timeLeft <= 10 && rapidoRunning
-                              ? 'text-[#dc2626]'
-                              : 'text-[#0d9488]'
-                          }`}
-                        >
-                          {formattedTime}
-                        </span>
-                      </>
-                    )}
-
-                    {/* 3-Heart Lives Display (Active in BOTH Quiz and Timed modes) */}
-                    <span className="text-[#cbd5e1]" aria-hidden="true">·</span>
-                    <span
-                      className="inline-flex items-center gap-0.5"
-                      aria-label={copy.hud.livesAria(lives)}
+          {/* Mode Selector + Live Mastery HUD (hidden when viewing an empty custom project) */}
+          {!isEmptyCustomProject && (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              {/* Mode Selector */}
+              <div
+                role="tablist"
+                aria-label="Game mode"
+                className="flex items-center gap-0.5 rounded-md bg-white p-0.5 border border-[#cbd5e1]"
+              >
+                {availableModes.map((m) => {
+                  const active = mode === m.id;
+                  return (
+                    <button
+                      key={m.id}
+                      role="tab"
+                      type="button"
+                      aria-selected={active}
+                      onClick={() => handleSelectMode(m.id)}
+                      className={`min-h-[30px] px-2.5 sm:px-3 rounded text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                        active
+                          ? 'bg-[#0d9488] text-white font-semibold'
+                          : 'text-[#475569] hover:text-[#0f172a]'
+                      }`}
                     >
-                      {Array.from({ length: MAX_LIVES }).map((_, idx) => (
-                        <Heart
-                          key={idx}
-                          className={`w-3.5 h-3.5 transition-colors ${
-                            idx < lives
-                              ? 'fill-[#dc2626] text-[#dc2626]'
-                              : 'fill-none text-[#cbd5e1]'
-                          }`}
-                          aria-hidden="true"
-                        />
-                      ))}
+                      {m.label}
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Clean Unboxed CAD Tabular HUD: Live Progress & Live Accuracy % */}
+              <div className="flex items-center justify-end gap-2 sm:gap-3 font-mono-tech text-xs text-[#334155] tabular-nums">
+                {mode === 'estudio' ? (
+                  <div className="flex items-center gap-2 text-[#475569] min-w-0">
+                    <span className="font-bold text-[#0f172a] truncate max-w-[160px] sm:max-w-xs">
+                      {activeSheetNumber} · {activeSheetTitle}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="whitespace-nowrap">
+                      {activeItems.length}{' '}
+                      {isCustomActive ? copy.nav.labelUnitPlural : copy.nav.partUnitPlural}
                     </span>
                   </div>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap justify-end">
+                      {isMissedDrill && mode === 'identificar' && (
+                        <span className="rounded border border-[#fde68a] bg-[#fffbeb] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#b45309]">
+                          {copy.hud.missedDrillBadge}
+                        </span>
+                      )}
 
-                  <div className="flex items-center gap-2">
-                    {currentHighScore > 0 && (
-                      <span className="hidden xl:inline text-[#64748b]">
-                        {copy.hud.record} {currentHighScore}
+                      {/* Progress Counter (e.g., 4 / 12) or Timed Sprint Counter */}
+                      {mode === 'identificar' ? (
+                        <span
+                          aria-label={copy.hud.progressAria(foundIds.size, queue.length)}
+                          className="font-bold text-[#0f172a] whitespace-nowrap"
+                        >
+                          <span className="text-[#0d9488]">{foundIds.size}</span>
+                          <span className="text-[#94a3b8] mx-0.5">/</span>
+                          <span>{queue.length}</span>
+                        </span>
+                      ) : (
+                        <>
+                          <span
+                            className={`font-bold whitespace-nowrap ${
+                              timeLeft <= 10 && rapidoRunning
+                                ? 'text-[#dc2626]'
+                                : 'text-[#0d9488]'
+                            }`}
+                          >
+                            {formattedTime}
+                          </span>
+                          <span className="text-[#cbd5e1]" aria-hidden="true">
+                            ·
+                          </span>
+                          <span className="font-bold text-[#0f172a] whitespace-nowrap">
+                            {correctCount}
+                          </span>
+                        </>
+                      )}
+
+                      <span className="text-[#cbd5e1]" aria-hidden="true">
+                        ·
                       </span>
-                    )}
+
+                      {/* Live Accuracy % (Space Mono + tabular-nums) */}
+                      <span
+                        aria-label={
+                          liveEvaluatedCount > 0 ? copy.hud.accuracyAria(liveAccuracyPct) : undefined
+                        }
+                        className="inline-flex items-baseline gap-1 whitespace-nowrap"
+                      >
+                        <span className="text-[10px] text-[#64748b] uppercase tracking-wider">
+                          {copy.hud.accuracyLabel}
+                        </span>
+                        <strong
+                          className={
+                            liveEvaluatedCount === 0
+                              ? 'text-[#64748b]'
+                              : liveAccuracyPct >= 100
+                                ? 'text-[#16a34a]'
+                                : liveAccuracyPct >= 70
+                                  ? 'text-[#0d9488]'
+                                  : 'text-[#d97706]'
+                          }
+                        >
+                          {liveEvaluatedCount > 0 ? `${liveAccuracyPct}%` : '—%'}
+                        </strong>
+                      </span>
+                    </div>
+
                     <button
                       type="button"
                       onClick={() =>
-                        resetRoundWithItems(activeItems, mode, mode === 'identificar')
+                        resetRoundWithItems(activeItems, mode, mode === 'identificar', false)
                       }
                       aria-label={copy.nav.restartRound}
                       title={copy.nav.restartRound}
@@ -1386,23 +1773,99 @@ export default function App() {
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                     </button>
-                  </div>
-                </>
-              )}
+                  </>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </div>
       </div>
 
       {/* ================================================================= */}
-      {/* INTERACTIVE CAD CANVAS (BUILT-IN SVG OR CUSTOM AUTO-MASKED PLAN)  */}
+      {/* INTERACTIVE CAD CANVAS (EMPTY PROJECT / CUSTOM PLAN / BUILT-IN)   */}
       {/* ================================================================= */}
-      {isCustomActive && activeCustomPlan ? (
+      {isEmptyCustomProject ? (
+        <main className="flex-1 min-h-0 cad-paper-bg overflow-y-auto flex items-center justify-center p-4 sm:p-8">
+          <input
+            ref={emptyPhotoInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleEmptyProjectQuickFile}
+            className="hidden"
+          />
+          <input
+            ref={emptyPdfInputRef}
+            type="file"
+            accept="application/pdf"
+            onChange={handleEmptyProjectQuickFile}
+            className="hidden"
+          />
+
+          <div className="w-full max-w-lg rounded-lg border border-[#cbd5e1] bg-white p-5 sm:p-7 shadow-sm space-y-5">
+            <div className="space-y-1.5 text-center">
+              <div className="inline-flex items-center gap-1.5 rounded border border-[#99f6e4] bg-[#f0fdfa] px-2.5 py-1 font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#0f766e]">
+                <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                <span className="truncate max-w-[240px]">{activeProjectName}</span>
+              </div>
+              <h1 className="font-mono-tech text-base sm:text-lg font-bold text-[#0f172a] pt-1">
+                {copy.nav.emptyProjectTitle(activeProjectName)}
+              </h1>
+              <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+                {copy.nav.emptyProjectSubtitle}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <button
+                type="button"
+                onClick={() => emptyPhotoInputRef.current?.click()}
+                className="flex flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-[#0d9488] bg-[#f0fdfa] p-4 text-center hover:bg-[#ccfbf1] active:scale-[0.99] transition"
+              >
+                <span className="w-10 h-10 rounded-md bg-white border border-[#99f6e4] flex items-center justify-center text-[#0f766e]">
+                  <ImageIcon className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-xs sm:text-sm font-bold text-[#0f172a]">
+                    {copy.nav.fromPhotos}
+                  </p>
+                  <p className="text-[11px] text-[#475569] mt-0.5">{copy.nav.fromPhotosSub}</p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => emptyPdfInputRef.current?.click()}
+                className="flex flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-[#94a3b8] bg-[#f8fafc] p-4 text-center hover:border-[#0f172a] hover:bg-white active:scale-[0.99] transition"
+              >
+                <span className="w-10 h-10 rounded-md bg-white border border-[#cbd5e1] flex items-center justify-center text-[#334155]">
+                  <FileText className="w-5 h-5" aria-hidden="true" />
+                </span>
+                <div>
+                  <p className="text-xs sm:text-sm font-bold text-[#0f172a]">
+                    {copy.nav.fromPdf}
+                  </p>
+                  <p className="text-[11px] text-[#475569] mt-0.5">{copy.nav.fromPdfSub}</p>
+                </div>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShowUploadModal(true)}
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] px-4 text-sm font-bold text-white hover:bg-[#0f766e] active:scale-[0.99] transition"
+            >
+              <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
+              <span>{copy.nav.uploadPlan}</span>
+            </button>
+          </div>
+        </main>
+      ) : isCustomActive && activeCustomPlan ? (
         activeCustomPlan.callouts.length > 0 ? (
           <CustomPlanCanvas
             plan={activeCustomPlan}
             mode={customModeSafe}
             direction={direction}
+            interfaceLang={interfaceLang}
             region={region}
             foundIds={foundIds}
             aimedId={aimedId}
@@ -1416,6 +1879,7 @@ export default function App() {
             wrongLabel={copy.prompt.wrongBadge}
             onPreviewCallout={handlePreviewItem}
             onConfirmCallout={handleConfirmItem}
+            onInspectRevealed={(callout) => setFlashcardItemId(callout.id)}
           />
         ) : (
           <div className="flex-1 min-h-0 cad-paper-bg flex flex-col items-center justify-center p-6 text-center gap-3">
@@ -1464,7 +1928,7 @@ export default function App() {
       {/* ================================================================= */}
       {/* BOTTOM BAR: CALLOUT BANNER + CONFIRM + DEFINICIÓN + AUDIO         */}
       {/* ================================================================= */}
-      {mode === 'estudio' ? (
+      {isEmptyCustomProject ? null : mode === 'estudio' ? (
         <section
           aria-label="Study preview bar"
           className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-3 py-2.5 sm:px-6 sm:py-3 shrink-0"
@@ -1473,7 +1937,7 @@ export default function App() {
             {aimedItem ? (
               <>
                 <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-                  {isBilingual ? (
+                  {isBilingual || isPlanReading ? (
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
@@ -1509,7 +1973,7 @@ export default function App() {
                       <p className="font-mono-tech text-sm sm:text-lg font-bold text-[#0f172a] truncate">
                         {getTargetTerm(aimedItem, direction, region)}
                       </p>
-                      {!isBilingual && (
+                      {!isBilingual && !isPlanReading && (
                         <span className="hidden md:inline text-xs font-medium text-[#0d9488] truncate">
                           {getReferenceTerm(aimedItem, direction, region)}
                         </span>
@@ -1603,7 +2067,68 @@ export default function App() {
         >
           <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
             <div className="min-w-0 flex-1">
-              {isBilingual ? (
+              {isPlanReading ? (
+                <>
+                  {/* Plan Reading / Onboarding Header + Inline Interface Language Switch */}
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-[#64748b]">
+                    <span className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#0f766e]">
+                      {copy.prompt.planReadingLabel}
+                    </span>
+
+                    <div
+                      role="group"
+                      aria-label="Interface language"
+                      className="inline-flex items-center rounded border border-[#cbd5e1] bg-white p-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleChangeInterfaceLang('es')}
+                        className={`min-h-[24px] px-1.5 rounded text-[10px] font-mono-tech font-bold transition ${
+                          interfaceLang === 'es'
+                            ? 'bg-[#0d9488] text-white'
+                            : 'text-[#64748b] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        ES
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleChangeInterfaceLang('en')}
+                        className={`min-h-[24px] px-1.5 rounded text-[10px] font-mono-tech font-bold transition ${
+                          interfaceLang === 'en'
+                            ? 'bg-[#0f172a] text-white'
+                            : 'text-[#64748b] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        EN
+                      </button>
+                    </div>
+
+                    {isPrioritizedReview && (
+                      <span className="font-mono-tech text-[11px] text-[#d97706] font-bold">
+                        · {copy.prompt.reviewBadge}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Plan Reading Prompt: Plain-Language Function + Decoded Spec (never names raw part) */}
+                  {activeTarget && (
+                    <div className="mt-1 space-y-0.5">
+                      <p className="text-sm sm:text-base font-semibold text-[#0f172a] leading-snug line-clamp-2">
+                        {getDefinition(activeTarget, interfaceLang)}
+                      </p>
+                      {getSpecDecoded(activeTarget, interfaceLang) && (
+                        <p className="text-xs text-[#0f766e] leading-snug line-clamp-1">
+                          <span className="font-mono-tech font-bold uppercase tracking-wider mr-1">
+                            {interfaceLang === 'es' ? 'Nota:' : 'Spec:'}
+                          </span>
+                          <span>{getSpecDecoded(activeTarget, interfaceLang)}</span>
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </>
+              ) : isBilingual ? (
                 <>
                   {/* Bilingual Apprentice Meta + Quick Learn / By Function & Clue Lang Toggles */}
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-[#64748b]">
@@ -1754,7 +2279,9 @@ export default function App() {
                       className="inline-flex items-center gap-1 text-xs font-semibold text-[#0d9488] underline decoration-[#0d9488]/50 underline-offset-2 hover:text-[#0f766e] whitespace-nowrap shrink-0 py-1 px-1"
                     >
                       <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{copy.prompt.viewCard}</span>
+                      <span>
+                        {isPlanReading ? copy.prompt.seeWhyItMatters : copy.prompt.viewCard}
+                      </span>
                     </button>
                   )}
                 </div>
@@ -1783,8 +2310,8 @@ export default function App() {
                   type="button"
                   onClick={() => setDefinitionItemId(activeTarget.id)}
                   aria-label={
-                    isBilingualFunctionTest
-                      ? 'Open function clue'
+                    isBilingualFunctionTest || isPlanReading
+                      ? copy.prompt.definition
                       : `${copy.prompt.definition}: ${getTargetTerm(activeTarget, direction, region)}`
                   }
                   className="min-h-[44px] sm:min-h-[46px] px-2.5 sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0"
@@ -1795,7 +2322,26 @@ export default function App() {
               )}
 
               {activeTarget && (
-                isBilingual ? (
+                isPlanReading ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      stopSpeaking();
+                      if (interfaceLang === 'es') {
+                        speakSpanish(activeTarget.definitionEs, region);
+                      } else {
+                        speakEnglish(activeTarget.definitionEn);
+                      }
+                    }}
+                    aria-label={copy.prompt.listen}
+                    className="min-h-[46px] min-w-[46px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                  >
+                    <Volume2 className="w-5 h-5" aria-hidden="true" />
+                    <span className="hidden lg:inline text-xs font-semibold whitespace-nowrap">
+                      {copy.prompt.listen}
+                    </span>
+                  </button>
+                ) : isBilingual ? (
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       type="button"
@@ -1858,12 +2404,13 @@ export default function App() {
         <DefinitionModal
           hotspot={definitionItem}
           direction={direction}
+          interfaceLang={interfaceLang}
           region={region}
           definitionLang={definitionLang}
           proficiency={proficiency}
           autoReadEnabled={progress.voiceEnabled && progress.autoReadDefinitions}
           showTranslationTitle={mode === 'estudio'}
-          hideTerms={isBilingualFunctionTest && mode !== 'estudio'}
+          hideTerms={(isBilingualFunctionTest || isPlanReading) && mode !== 'estudio'}
           onChangeDefinitionLang={handleChangeDefinitionLang}
           onSpeakSpanish={(text, r) => speakSpanish(text, r ?? region)}
           onSpeakEnglish={(text) => speakEnglish(text)}
@@ -1881,6 +2428,7 @@ export default function App() {
           customPlan={isCustomActive && activeCustomPlan ? activeCustomPlan : undefined}
           customCallout={isCustomActive ? (flashcardItem as CustomPlanCallout) : undefined}
           direction={direction}
+          interfaceLang={interfaceLang}
           region={region}
           definitionLang={definitionLang}
           proficiency={proficiency}
@@ -1908,22 +2456,25 @@ export default function App() {
           sheetTitle={activeSheetTitle}
           mode={mode}
           direction={direction}
+          interfaceLang={interfaceLang}
           region={region}
           proficiency={proficiency}
-          score={score}
-          highScore={Math.max(currentHighScore, score)}
-          isNewHigh={isNewHigh}
-          correctCount={correctCount}
-          totalAttempts={totalAttempts}
-          bestStreak={bestStreak}
-          outOfLives={lives <= 0}
+          accuracyPct={finalAccuracy}
+          firstTryCount={finalFirstTryCount}
+          totalItemsCount={finalTotalCount}
+          bestAccuracy={activeSheetMastery?.bestAccuracy ?? finalAccuracy}
+          completions={activeSheetMastery?.completions ?? 1}
+          isNewBest={isNewBest}
+          isMissedDrill={isMissedDrill}
           missedInRound={missedInRoundList}
           isLastSheet={isLastSheet}
+          onInspectItem={(item) => setFlashcardItemId(item.id)}
           onSpeakItem={(item) => speakTargetManual(item)}
+          onPracticeMissed={handlePracticeMissed}
           onRestart={() =>
             mode === 'rapido' && !isCustomActive
               ? handleStartRapido()
-              : resetRoundWithItems(activeItems, mode, true)
+              : resetRoundWithItems(activeItems, mode, true, false)
           }
           onNextLevel={handleAdvanceToNextSheet}
         />
@@ -1933,6 +2484,10 @@ export default function App() {
         <UploadPlanModal
           hasApiKey={hasApiKey}
           initialFile={pendingSharedFile}
+          projects={projects}
+          defaultProjectId={!isPracticeProject ? activeProjectId : projects[0]?.id ?? null}
+          interfaceLang={interfaceLang}
+          onCreateProject={handleCreateProject}
           onOpenSettings={() => setShowSettingsModal(true)}
           onPlanCreated={handlePlanCreated}
           onClose={() => {
@@ -1945,13 +2500,13 @@ export default function App() {
       {showSettingsModal && (
         <SettingsModal
           direction={direction}
-          proficiency={proficiency}
+          interfaceLang={interfaceLang}
           bilingualQuizStyle={bilingualQuizStyle}
           region={region}
           definitionLang={definitionLang}
           autoReadDefinitions={progress.autoReadDefinitions}
           onChangeDirection={handleChangeDirection}
-          onChangeProficiency={handleChangeProficiency}
+          onChangeInterfaceLang={handleChangeInterfaceLang}
           onChangeBilingualQuizStyle={handleChangeBilingualQuizStyle}
           onChangeRegion={handleSelectRegion}
           onChangeDefinitionLang={handleChangeDefinitionLang}
@@ -1962,7 +2517,10 @@ export default function App() {
       )}
 
       {showDirectionOnboarding && (
-        <DirectionOnboardingModal onSelect={handleSelectOnboardingDirection} />
+        <DirectionOnboardingModal
+          initialInterfaceLang={interfaceLang}
+          onSelect={handleSelectOnboardingDirection}
+        />
       )}
     </div>
   );

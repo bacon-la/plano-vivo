@@ -4,6 +4,7 @@ import {
   formatCallout,
   getTargetTerm,
   type GameMode,
+  type InterfaceLang,
   type LearningDirection,
   type RegionCode,
 } from '../data/blueprints';
@@ -14,6 +15,7 @@ interface CustomPlanCanvasProps {
   plan: CustomPlanDeck;
   mode: Extract<GameMode, 'identificar' | 'estudio'>;
   direction: LearningDirection;
+  interfaceLang: InterfaceLang;
   region: RegionCode;
   foundIds: Set<string>;
   aimedId: string | null;
@@ -27,6 +29,7 @@ interface CustomPlanCanvasProps {
   wrongLabel?: string;
   onPreviewCallout: (callout: CustomPlanCallout) => void;
   onConfirmCallout: (callout: CustomPlanCallout) => void;
+  onInspectRevealed?: (callout: CustomPlanCallout) => void;
 }
 
 const MIN_ZOOM = 1;
@@ -49,6 +52,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
   plan,
   mode,
   direction,
+  interfaceLang,
   region,
   foundIds,
   aimedId,
@@ -62,6 +66,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
   wrongLabel = 'ERROR',
   onPreviewCallout,
   onConfirmCallout,
+  onInspectRevealed,
 }) => {
   const vw = 1000;
   const vh = Math.max(
@@ -308,6 +313,14 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (pointersRef.current.size >= 1) return;
 
+    // Tapping an already-revealed callout in Quiz mode opens its full Flashcard/Onboarding modal
+    if (mode === 'identificar' && foundIds.has(callout.id) && onInspectRevealed) {
+      e.stopPropagation();
+      cancelHold();
+      onInspectRevealed(callout);
+      return;
+    }
+
     const wasAlreadyAimed = aimedId === callout.id;
     onPreviewCallout(callout);
 
@@ -348,6 +361,10 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
     if (disabled) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      if (mode === 'identificar' && foundIds.has(callout.id) && onInspectRevealed) {
+        onInspectRevealed(callout);
+        return;
+      }
       if (aimedId === callout.id) {
         onConfirmCallout(callout);
       } else {
@@ -466,9 +483,9 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
               const isWrong = wrongTapId === callout.id;
               const hasMissHistory = (missedCounts[callout.id] ?? 0) > 0 && mode === 'estudio';
 
-              // Mask fill: opaque white while hidden; translucent green (#16a34a) once solved
+              // Mask fill: opaque white while hidden; opaque light-green pill when solved so target translation replaces raw scan cleanly
               const maskFill = isFound
-                ? '#16a34a'
+                ? '#f0fdf4'
                 : isAmberFlash
                   ? '#fef3c7'
                   : isWrong
@@ -477,7 +494,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                       ? '#f0fdfa'
                       : '#ffffff';
 
-              const maskFillOpacity = isFound ? 0.2 : 1;
+              const maskFillOpacity = isFound ? 0.98 : 1;
 
               const strokeColor = isAmberFlash
                 ? '#f59e0b'
@@ -489,7 +506,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                       ? '#0d9488'
                       : '#64748b';
 
-              const strokeWidth = (isAimed || isAmberFlash || isWrong || isFound ? 2.4 : 1.4) * uiScale;
+              const strokeWidth = (isAimed || isAmberFlash || isWrong || isFound ? 2.2 : 1.4) * uiScale;
               const isDashed = !isFound && !isAimed && !isAmberFlash && !isWrong;
 
               const ringR = 24 * uiScale;
@@ -499,6 +516,70 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
               const badgeW = 24 * uiScale;
               const badgeH = 16 * uiScale;
 
+              // Compute target-language revealed translation directly over the callout coordinates
+              const spanishTerm = formatCallout(callout, region);
+              const isBilingualReveal = direction === 'bilingual';
+              const singleRevealText =
+                direction === 'es-en' || (direction === 'plan-reading' && interfaceLang === 'en')
+                  ? callout.english
+                  : spanishTerm;
+
+              // Auto-fit revealed light-green box so text is crisp and never clipped
+              const revealLayout = (() => {
+                if (!isFound) return null;
+                if (isBilingualReveal) {
+                  const enText =
+                    callout.english.length > 26
+                      ? `${callout.english.slice(0, 25)}…`
+                      : callout.english;
+                  const esText =
+                    spanishTerm.length > 26 ? `${spanishTerm.slice(0, 25)}…` : spanishTerm;
+                  const maxChars = Math.max(enText.length, esText.length);
+                  const fontSize = (maxChars > 20 ? 8.2 : 9.2) * uiScale;
+                  const neededW = Math.max(r.w, maxChars * fontSize * 0.63 + 14 * uiScale);
+                  const neededH = Math.max(r.h, fontSize * 2.75 + 8 * uiScale);
+                  const boxW = Math.min(vw - 8, neededW);
+                  const boxH = Math.min(vh - 8, neededH);
+                  const boxX = Math.min(vw - boxW - 4, Math.max(4, r.cx - boxW / 2));
+                  const boxY = Math.min(vh - boxH - 4, Math.max(4, r.cy - boxH / 2));
+                  return {
+                    stacked: true as const,
+                    enText,
+                    esText,
+                    fontSize,
+                    x: boxX,
+                    y: boxY,
+                    w: boxW,
+                    h: boxH,
+                    cx: boxX + boxW / 2,
+                    cy: boxY + boxH / 2,
+                  };
+                }
+
+                const text =
+                  singleRevealText.length > 30
+                    ? `${singleRevealText.slice(0, 29)}…`
+                    : singleRevealText;
+                const fontSize = (text.length > 22 ? 9 : 10.2) * uiScale;
+                const neededW = Math.max(r.w, text.length * fontSize * 0.63 + 16 * uiScale);
+                const neededH = Math.max(r.h, fontSize * 1.9 + 6 * uiScale);
+                const boxW = Math.min(vw - 8, neededW);
+                const boxH = Math.min(vh - 8, neededH);
+                const boxX = Math.min(vw - boxW - 4, Math.max(4, r.cx - boxW / 2));
+                const boxY = Math.min(vh - boxH - 4, Math.max(4, r.cy - boxH / 2));
+                return {
+                  stacked: false as const,
+                  text,
+                  fontSize,
+                  x: boxX,
+                  y: boxY,
+                  w: boxW,
+                  h: boxH,
+                  cx: boxX + boxW / 2,
+                  cy: boxY + boxH / 2,
+                };
+              })();
+
               return (
                 <g
                   key={callout.id}
@@ -506,7 +587,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                   tabIndex={disabled ? -1 : 0}
                   aria-label={
                     mode === 'estudio' || isFound
-                      ? direction === 'bilingual'
+                      ? direction === 'bilingual' || direction === 'plan-reading'
                         ? getTargetTerm(callout, direction, region)
                         : `${getTargetTerm(callout, direction, region)} (${
                             direction === 'es-en' ? formatCallout(callout, region) : callout.english
@@ -519,20 +600,20 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                 >
                   {/* Generous invisible hit pad around small callouts */}
                   <rect
-                    x={r.x - hitPad}
-                    y={r.y - hitPad}
-                    width={r.w + hitPad * 2}
-                    height={r.h + hitPad * 2}
+                    x={(revealLayout ? revealLayout.x : r.x) - hitPad}
+                    y={(revealLayout ? revealLayout.y : r.y) - hitPad}
+                    width={(revealLayout ? revealLayout.w : r.w) + hitPad * 2}
+                    height={(revealLayout ? revealLayout.h : r.h) + hitPad * 2}
                     fill="transparent"
                   />
 
-                  {/* Opaque white mask (or translucent green reveal when solved) */}
+                  {/* Opaque white mask while unrevealed, or crisp green-bordered light-green translation pill when solved */}
                   <rect
-                    x={r.x}
-                    y={r.y}
-                    width={r.w}
-                    height={r.h}
-                    rx={3 * uiScale}
+                    x={revealLayout ? revealLayout.x : r.x}
+                    y={revealLayout ? revealLayout.y : r.y}
+                    width={revealLayout ? revealLayout.w : r.w}
+                    height={revealLayout ? revealLayout.h : r.h}
+                    rx={3.5 * uiScale}
                     fill={maskFill}
                     fillOpacity={maskFillOpacity}
                     stroke={strokeColor}
@@ -551,7 +632,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                   />
 
                   {/* Pulsing Teal selection frame when aimed */}
-                  {isAimed && !isHolding && (
+                  {isAimed && !isHolding && !isFound && (
                     <rect
                       x={r.x - 4 * uiScale}
                       y={r.y - 4 * uiScale}
@@ -599,45 +680,44 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                     </g>
                   )}
 
-                  {/* Solved reveal banner right above the translucent green mask */}
-                  {isFound && (
+                  {/* Revealed Target-Language Translation directly inside the green-bordered mask */}
+                  {isFound && revealLayout && (
                     <g className="pointer-events-none">
-                      {(() => {
-                        const revealed = getTargetTerm(callout, direction, region);
-                        const maxLen = direction === 'bilingual' ? 32 : 26;
-                        const shortLabel =
-                          revealed.length > maxLen ? `${revealed.slice(0, maxLen - 1)}…` : revealed;
-                        const pillW = Math.max(66, shortLabel.length * 6.4 + 14) * uiScale;
-                        const pillH = 18 * uiScale;
-                        const pillY = r.y > 24 * uiScale ? r.y - pillH - 2 * uiScale : r.y + r.h + 2 * uiScale;
-                        const pillX = Math.min(
-                          vw - pillW - 4,
-                          Math.max(4, r.cx - pillW / 2)
-                        );
-                        return (
-                          <>
-                            <rect
-                              x={pillX}
-                              y={pillY}
-                              width={pillW}
-                              height={pillH}
-                              rx={3 * uiScale}
-                              fill="#16a34a"
-                              fillOpacity="0.95"
-                            />
-                            <text
-                              x={pillX + pillW / 2}
-                              y={pillY + pillH * 0.7}
-                              textAnchor="middle"
-                              className="font-mono-tech font-bold"
-                              fontSize={9.5 * uiScale}
-                              fill="#ffffff"
-                            >
-                              {shortLabel}
-                            </text>
-                          </>
-                        );
-                      })()}
+                      {revealLayout.stacked ? (
+                        <>
+                          <text
+                            x={revealLayout.cx}
+                            y={revealLayout.cy - revealLayout.fontSize * 0.28}
+                            textAnchor="middle"
+                            className="font-mono-tech font-bold"
+                            fontSize={revealLayout.fontSize}
+                            fill="#0f172a"
+                          >
+                            {revealLayout.enText}
+                          </text>
+                          <text
+                            x={revealLayout.cx}
+                            y={revealLayout.cy + revealLayout.fontSize * 0.92}
+                            textAnchor="middle"
+                            className="font-mono-tech font-bold"
+                            fontSize={revealLayout.fontSize}
+                            fill="#0f766e"
+                          >
+                            {revealLayout.esText}
+                          </text>
+                        </>
+                      ) : (
+                        <text
+                          x={revealLayout.cx}
+                          y={revealLayout.cy + revealLayout.fontSize * 0.36}
+                          textAnchor="middle"
+                          className="font-mono-tech font-bold"
+                          fontSize={revealLayout.fontSize}
+                          fill="#14532d"
+                        >
+                          {revealLayout.text}
+                        </text>
+                      )}
                     </g>
                   )}
 
@@ -757,7 +837,11 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                 fontSize={11.5 * uiScale}
                 fill="#ffffff"
               >
-                {feedback.type === 'correct' ? `+${feedback.pointsDelta ?? 100}` : wrongLabel}
+                {feedback.type === 'correct'
+                  ? feedback.pointsDelta !== undefined
+                    ? `+${feedback.pointsDelta}`
+                    : '✓'
+                  : wrongLabel}
               </text>
             </g>
           )}
