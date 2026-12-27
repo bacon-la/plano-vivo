@@ -168,9 +168,21 @@ export default function App() {
   const [pendingSharedFile, setPendingSharedFile] = useState<File | null>(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [hasApiKey, setHasApiKey] = useState<boolean>(() => hasStoredApiKey());
+  const [batchSummaryToast, setBatchSummaryToast] = useState<{
+    title: string;
+    subtext?: string;
+  } | null>(null);
   const projectDropdownRef = useRef<HTMLDivElement | null>(null);
   const emptyPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const emptyPdfInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (!batchSummaryToast) return;
+    const timer = window.setTimeout(() => {
+      setBatchSummaryToast(null);
+    }, 5500);
+    return () => window.clearTimeout(timer);
+  }, [batchSummaryToast]);
 
   const region = progress.region;
   const interfaceLang = progress.interfaceLang;
@@ -896,6 +908,68 @@ export default function App() {
     setPendingSharedFile(null);
     setShowUploadModal(false);
     handleSelectCustomPlan(plan, 'identificar');
+  };
+
+  const handleBatchPlanSaved = useCallback(
+    (plan: CustomPlanDeck, ensuredProject?: UserProject) => {
+      if (ensuredProject) {
+        setProjects((prev) => [ensuredProject, ...prev.filter((p) => p.id !== ensuredProject.id)]);
+      }
+      setCustomPlans((prev) => [plan, ...prev.filter((p) => p.id !== plan.id)]);
+    },
+    []
+  );
+
+  const handleBatchComplete = (
+    plans: CustomPlanDeck[],
+    projectName: string,
+    failedCount: number,
+    canceled: boolean,
+    ensuredProject?: UserProject
+  ) => {
+    if (ensuredProject) {
+      setProjects((prev) => [ensuredProject, ...prev.filter((p) => p.id !== ensuredProject.id)]);
+    }
+    if (plans.length > 0) {
+      const ids = new Set(plans.map((p) => p.id));
+      setCustomPlans((prev) => [...plans, ...prev.filter((p) => !ids.has(p.id))]);
+      const firstPlan = plans[0];
+      setActiveProjectId(firstPlan.projectId);
+      saveActiveProjectId(firstPlan.projectId);
+      setPendingSharedFile(null);
+      setShowUploadModal(false);
+      handleSelectCustomPlan(firstPlan, 'identificar');
+
+      const isEs = interfaceLang === 'es';
+      const title = isEs
+        ? plans.length === 1
+          ? `1 plano creado en ${projectName}`
+          : `${plans.length} planos creados en ${projectName}`
+        : plans.length === 1
+          ? `1 sheet created in ${projectName}`
+          : `${plans.length} sheets created in ${projectName}`;
+
+      const parts: string[] = [];
+      if (failedCount > 0) {
+        parts.push(
+          isEs
+            ? failedCount === 1
+              ? '1 detalle omitido'
+              : `${failedCount} detalles omitidos`
+            : failedCount === 1
+              ? '1 detail skipped'
+              : `${failedCount} details skipped`
+        );
+      }
+      if (canceled) {
+        parts.push(isEs ? 'lote detenido por el usuario' : 'batch stopped early');
+      }
+
+      setBatchSummaryToast({
+        title,
+        subtext: parts.length > 0 ? parts.join(' · ') : undefined,
+      });
+    }
   };
 
   const handleEmptyProjectQuickFile = (e: ChangeEvent<HTMLInputElement>) => {
@@ -2803,6 +2877,36 @@ export default function App() {
         />
       )}
 
+      {batchSummaryToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed top-14 sm:top-16 left-1/2 -translate-x-1/2 z-40 max-w-[calc(100vw-1.5rem)] w-max rounded-md border border-[#0d9488] bg-white/95 backdrop-blur-xs shadow-lg px-3.5 py-2 flex items-center gap-2.5"
+        >
+          <span className="w-5 h-5 rounded-full bg-[#0d9488] text-white flex items-center justify-center shrink-0">
+            <Check className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <p className="font-mono-tech text-xs font-bold text-[#0f172a] truncate">
+              {batchSummaryToast.title}
+            </p>
+            {batchSummaryToast.subtext && (
+              <p className="font-mono-tech text-[10px] text-[#475569] truncate">
+                {batchSummaryToast.subtext}
+              </p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setBatchSummaryToast(null)}
+            aria-label={interfaceLang === 'es' ? 'Cerrar aviso' : 'Dismiss notice'}
+            className="w-6 h-6 rounded flex items-center justify-center text-[#64748b] hover:bg-[#f1f5f9] hover:text-[#0f172a] transition shrink-0"
+          >
+            <X className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
       {showUploadModal && (
         <UploadPlanModal
           hasApiKey={hasApiKey}
@@ -2813,6 +2917,8 @@ export default function App() {
           onCreateProject={handleCreateProject}
           onOpenSettings={() => setShowSettingsModal(true)}
           onPlanCreated={handlePlanCreated}
+          onBatchPlanSaved={handleBatchPlanSaved}
+          onBatchComplete={handleBatchComplete}
           onClose={() => {
             setPendingSharedFile(null);
             setShowUploadModal(false);

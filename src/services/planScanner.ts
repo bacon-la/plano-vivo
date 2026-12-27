@@ -1,5 +1,14 @@
-import type { RegionCode, TermVariant, TradeTag } from '../data/blueprints';
+import { TRADE_TAGS, type RegionCode, type TermVariant, type TradeTag } from '../data/blueprints';
 import type { CustomPlanCallout } from '../utils/customPlansDb';
+
+export interface DetectedSheetDetail {
+  id: string;
+  index: number;
+  title: string;
+  trade: TradeTag;
+  /** Normalized bounding box [ymin, xmin, ymax, xmax] on a 0-1000 scale */
+  box: [number, number, number, number];
+}
 
 /**
  * Isolated AI Plan Scanner Service
@@ -361,4 +370,229 @@ export async function scanPlanImage(
   }
 
   return normalized;
+}
+
+// ============================================================================
+// PASS 1: SHEET LAYOUT DETECTION (MULTI-DETAIL AUTO-SPLIT)
+// ============================================================================
+
+interface RawDetectedDetail {
+  title?: unknown;
+  trade?: unknown;
+  box?: unknown;
+  box_2d?: unknown;
+}
+
+function buildLayoutDetectionPrompt(): string {
+  return [
+    'You are an expert architectural and structural blueprint sheet analyzer.',
+    'Inspect this full construction drawing sheet and locate EVERY distinct construction detail drawing, section cut, elevation detail, or mechanical/electrical/plumbing diagram on the page.',
+    '',
+    'CRITICAL RULES:',
+    '1. IGNORE the title block, revision table, firm stamp/logo, general notes text blocks, code summary columns, schedules/tables, and symbol legends.',
+    '2. Include ONLY actual graphical construction detail drawings / sections / diagrams that contain component geometry and callout notes.',
+    '3. For each detected detail, return:',
+    '   - `title`: a concise descriptive label taken from the drawing title/bubble (e.g., "Detail 2 · Post Base & Footing", "Wall Cleanout", "Typical Eave Vent").',
+    '   - `trade`: strictly one of "Framing", "Plumbing", "Electrical", "MEP", or "Finishes".',
+    '   - `box`: `[ymin, xmin, ymax, xmax]` on a 0 to 1000 normalized scale enclosing the entire detail drawing AND padded slightly so all leader arrows, dimension lines, and callout text surrounding that detail are fully included inside the box.',
+    '4. Do NOT merge separate detail drawings into one giant box, and do NOT split a single detail drawing into tiny fragments.',
+    '5. Order details naturally (top-to-bottom, left-to-right).',
+  ].join('\n');
+}
+
+const DETECT_DETAILS_SCHEMA = {
+  type: 'ARRAY',
+  items: {
+    type: 'OBJECT',
+    properties: {
+      title: {
+        type: 'STRING',
+        description: 'Concise detail label from the drawing (e.g., "Detail 2 · Post Base & Footing").',
+      },
+      trade: {
+        type: 'STRING',
+        enum: ['Framing', 'Plumbing', 'Electrical', 'MEP', 'Finishes'],
+        description: 'Primary construction trade for this detail.',
+      },
+      box: {
+        type: 'ARRAY',
+        items: { type: 'INTEGER' },
+        description: 'Normalized [ymin, xmin, ymax, xmax] bounding box on a 0-1000 scale, padded slightly to include all callout text and leader arrows.',
+      },
+    },
+    required: ['title', 'trade', 'box'],
+  },
+};
+
+function normalizeTradeTag(raw: unknown): TradeTag {
+  if (typeof raw === 'string') {
+    const cleaned = raw.trim().toLowerCase();
+    const match = TRADE_TAGS.find((t) => t.toLowerCase() === cleaned);
+    if (match) return match;
+    if (cleaned.includes('plumb')) return 'Plumbing';
+    if (cleaned.includes('elec')) return 'Electrical';
+    if (cleaned.includes('mech') || cleaned.includes('hvac') || cleaned.includes('mep')) return 'MEP';
+    if (cleaned.includes('finish') || cleaned.includes('arch') || cleaned.includes('drywall')) {
+      return 'Finishes';
+    }
+  }
+  return 'Framing';
+}
+
+export async function detectSheetDetails(
+  imageDataUrl: string,
+  apiKey: string
+): Promise<DetectedSheetDetail[]> {
+  const resolvedKey = (apiKey || getStoredApiKey()).trim();
+  if (!resolvedKey) {
+    throw new Error('NO_API_KEY');
+  }
+
+  const { mimeType, base64 } = parseDataUrl(imageDataUrl);
+  const endpoint = `${GEMINI_API_BASE}/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(
+    resolvedKey
+  )}`;
+
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: buildLayoutDetectionPrompt() },
+              {
+                inline_data: {
+                  mime_type: mimeType,
+                  data: base64,
+                },
+              },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: DETECT_DETAILS_SCHEMA,
+        },
+      }),
+    });
+  } catch {
+    throw new Error(
+      'No se pudo conectar con Gemini. Verifica tu conexión a internet e intenta de nuevo.'
+    );
+  }
+
+  let data: GeminiApiResponse;
+  try {
+    data = (await response.json()) as GeminiApiResponse;
+  } catch {
+    throw new Error('Respuesta inesperada del servicio de detección de detalles.');
+  }
+
+  if (!response.ok) {
+    const status = response.status;
+    if (status === 400 || status === 401 || status === 403) {
+      throw new Error(
+        'Tu clave API de Gemini fue rechazada o no es válida. Revísala en Ajustes (⚙️).'
+      );
+    }
+    if (status === 429) {
+      throw new Error(
+        'Límite temporal de solicitudes alcanzado en tu clave API. Espera unos segundos e intenta de nuevo.'
+      );
+    }
+    throw new Error(
+      data.error?.message ?? `Error al analizar la hoja (HTTP ${status}).`
+    );
+  }
+
+  const rawText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+  if (!rawText) {
+    throw new Error(
+      'No se pudieron detectar detalles en esta hoja. Intenta recortar manualmente un detalle.'
+    );
+  }
+
+  let parsed: unknown;
+  try {
+    const cleaned = rawText
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/\s*```$/, '')
+      .trim();
+    parsed = JSON.parse(cleaned);
+  } catch {
+    throw new Error('No se pudo interpretar el JSON de detalles detectados. Intenta de nuevo.');
+  }
+
+  if (!Array.isArray(parsed)) {
+    throw new Error('No se encontraron dibujos de detalle en esta hoja.');
+  }
+
+  const rawItems: Array<{ title: string; trade: TradeTag; box: [number, number, number, number] }> =
+    [];
+
+  for (let i = 0; i < parsed.length; i++) {
+    const item = parsed[i] as RawDetectedDetail;
+    const rawBox = Array.isArray(item.box) ? item.box : Array.isArray(item.box_2d) ? item.box_2d : null;
+    if (!rawBox || rawBox.length !== 4) continue;
+
+    const ymin = clampCoord(rawBox[0]);
+    const xmin = clampCoord(rawBox[1]);
+    const ymax = clampCoord(rawBox[2]);
+    const xmax = clampCoord(rawBox[3]);
+    if (ymin === null || xmin === null || ymax === null || xmax === null) continue;
+
+    const rawTop = Math.min(ymin, ymax);
+    const rawBottom = Math.max(ymin, ymax);
+    const rawLeft = Math.min(xmin, xmax);
+    const rawRight = Math.max(xmin, xmax);
+
+    // Filter out tiny fragments
+    if (rawBottom - rawTop < 40 || rawRight - rawLeft < 40) continue;
+
+    // Gentle safety padding (8/1000) so outer callout text & arrows are never clipped
+    const top = Math.max(0, rawTop - 8);
+    const left = Math.max(0, rawLeft - 8);
+    const bottom = Math.min(1000, rawBottom + 8);
+    const right = Math.min(1000, rawRight + 8);
+
+    const title =
+      typeof item.title === 'string' && item.title.trim()
+        ? item.title.trim().slice(0, 60)
+        : `Detail ${rawItems.length + 1}`;
+
+    rawItems.push({
+      title,
+      trade: normalizeTradeTag(item.trade),
+      box: [top, left, bottom, right],
+    });
+  }
+
+  if (rawItems.length === 0) {
+    throw new Error(
+      'No se detectaron detalles constructivos separados en esta hoja. Usa "Recortar detalle" para seleccionar uno manualmente.'
+    );
+  }
+
+  // Sort in natural sheet reading order (row bands top-to-bottom, left-to-right)
+  rawItems.sort((a, b) => {
+    const rowDiff = Math.floor(a.box[0] / 140) - Math.floor(b.box[0] / 140);
+    if (rowDiff !== 0) return rowDiff;
+    return a.box[1] - b.box[1];
+  });
+
+  const stamp = Date.now();
+  return rawItems.map((item, idx) => ({
+    id: `det-${stamp}-${idx + 1}`,
+    index: idx + 1,
+    title: item.title,
+    trade: item.trade,
+    box: item.box,
+  }));
 }
