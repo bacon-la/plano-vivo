@@ -417,3 +417,53 @@ export function deleteSheetMastery(
   return next;
 }
 
+/**
+ * Merges incoming backup mastery records into local mastery scores,
+ * always keeping whichever bestAccuracy / star rating is higher per sheet.
+ */
+export function mergeSheetMastery(
+  current: SheetMasteryMap,
+  incoming: SheetMasteryMap
+): { mastery: SheetMasteryMap; updatedSheets: number } {
+  const next: SheetMasteryMap = { ...current };
+  let updatedSheets = 0;
+
+  for (const [sheetId, inc] of Object.entries(incoming)) {
+    if (!sheetId || !inc) continue;
+    const prev = next[sheetId];
+    if (!prev) {
+      next[sheetId] = {
+        bestAccuracy: inc.bestAccuracy,
+        lastAccuracy: inc.lastAccuracy,
+        stars: inc.completions > 0 ? calculateMasteryStars(inc.bestAccuracy) : inc.stars,
+        completions: inc.completions,
+        missedIds: [...inc.missedIds],
+      };
+      updatedSheets += 1;
+      continue;
+    }
+
+    const bestAccuracy = Math.max(prev.bestAccuracy, inc.bestAccuracy);
+    const completions = Math.max(prev.completions, inc.completions);
+    const stars = completions > 0 ? calculateMasteryStars(bestAccuracy) : Math.max(prev.stars, inc.stars);
+    const importedWon = inc.bestAccuracy > prev.bestAccuracy;
+
+    if (
+      bestAccuracy !== prev.bestAccuracy ||
+      completions !== prev.completions ||
+      stars !== prev.stars
+    ) {
+      next[sheetId] = {
+        bestAccuracy,
+        lastAccuracy: importedWon ? inc.lastAccuracy : prev.lastAccuracy,
+        stars,
+        completions,
+        missedIds: importedWon ? [...inc.missedIds] : [...prev.missedIds],
+      };
+      updatedSheets += 1;
+    }
+  }
+
+  saveSheetMastery(next);
+  return { mastery: next, updatedSheets };
+}

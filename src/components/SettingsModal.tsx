@@ -1,8 +1,11 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertCircle,
   BookText,
   Check,
   Compass,
+  Database,
+  Download,
   ExternalLink,
   Eye,
   EyeOff,
@@ -11,6 +14,7 @@ import {
   KeyRound,
   Languages,
   Trash2,
+  Upload,
   Volume2,
   X,
 } from 'lucide-react';
@@ -27,6 +31,9 @@ import {
   getStoredApiKey,
   saveStoredApiKey,
 } from '../services/planScanner';
+import { exportBackupToFile, importBackupFromFile } from '../utils/backup';
+import type { CustomPlanDeck, UserProject } from '../utils/customPlansDb';
+import type { SheetMasteryMap } from '../utils/storage';
 
 interface SettingsModalProps {
   interfaceLang: InterfaceLang;
@@ -41,6 +48,11 @@ interface SettingsModalProps {
   onChangeRegion: (region: RegionCode) => void;
   onChangeDefinitionLang: (lang: DefinitionLang) => void;
   onChangeAutoReadDefinitions: (enabled: boolean) => void;
+  onBackupRestored?: (data: {
+    projects: UserProject[];
+    plans: CustomPlanDeck[];
+    mastery: SheetMasteryMap;
+  }) => void;
   onClose: () => void;
   onKeyChanged?: (hasKey: boolean) => void;
 }
@@ -102,6 +114,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeRegion,
   onChangeDefinitionLang,
   onChangeAutoReadDefinitions,
+  onBackupRestored,
   onClose,
   onKeyChanged,
 }) => {
@@ -109,6 +122,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [showKey, setShowKey] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [apiHelpLang, setApiHelpLang] = useState<'en' | 'es'>(() => interfaceLang);
+  const [backupBusy, setBackupBusy] = useState<'export' | 'import' | null>(null);
+  const [backupStatus, setBackupStatus] = useState<{
+    kind: 'success' | 'error';
+    message: string;
+  } | null>(null);
+  const importInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
     setApiHelpLang(interfaceLang);
@@ -153,6 +172,91 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         ? 'API key cleared from this browser.'
         : 'Clave eliminada de este navegador.'
     );
+  };
+
+  const handleExportBackup = async () => {
+    if (backupBusy) return;
+    setBackupBusy('export');
+    setBackupStatus(null);
+    try {
+      const result = await exportBackupToFile(isEsMenu ? 'Mis Planos' : 'My Plans');
+      const projLabel = isEsMenu
+        ? result.projectsCount === 1
+          ? 'proyecto'
+          : 'proyectos'
+        : result.projectsCount === 1
+          ? 'project'
+          : 'projects';
+      const planLabel = isEsMenu
+        ? result.plansCount === 1
+          ? 'plano'
+          : 'planos'
+        : result.plansCount === 1
+          ? 'plan'
+          : 'plans';
+      setBackupStatus({
+        kind: 'success',
+        message: isEsMenu
+          ? `Respaldo exportado (${result.projectsCount} ${projLabel} y ${result.plansCount} ${planLabel}): ${result.fileName}`
+          : `Exported ${result.projectsCount} ${projLabel} and ${result.plansCount} ${planLabel} (${result.fileName}).`,
+      });
+    } catch {
+      setBackupStatus({
+        kind: 'error',
+        message: isEsMenu
+          ? 'No se pudo exportar el respaldo local.'
+          : 'Could not export local backup.',
+      });
+    } finally {
+      setBackupBusy(null);
+    }
+  };
+
+  const handleImportFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || backupBusy) return;
+
+    setBackupBusy('import');
+    setBackupStatus(null);
+    try {
+      const result = await importBackupFromFile(file, isEsMenu ? 'Mis Planos' : 'My Plans');
+      onBackupRestored?.({
+        projects: result.projects,
+        plans: result.plans,
+        mastery: result.mastery,
+      });
+
+      const fmtProj = (n: number) =>
+        isEsMenu ? (n === 1 ? 'proyecto' : 'proyectos') : n === 1 ? 'project' : 'projects';
+      const fmtPlan = (n: number) =>
+        isEsMenu ? (n === 1 ? 'plano' : 'planos') : n === 1 ? 'plan' : 'plans';
+
+      if (result.projectsAdded > 0 || result.plansAdded > 0) {
+        setBackupStatus({
+          kind: 'success',
+          message: isEsMenu
+            ? `Se restauraron ${result.projectsAdded} ${fmtProj(result.projectsAdded)} y ${result.plansAdded} ${fmtPlan(result.plansAdded)}.`
+            : `Restored ${result.projectsAdded} ${fmtProj(result.projectsAdded)} and ${result.plansAdded} ${fmtPlan(result.plansAdded)}.`,
+        });
+      } else {
+        setBackupStatus({
+          kind: 'success',
+          message: isEsMenu
+            ? `Respaldo sincronizado: los ${result.totalBackupProjects} ${fmtProj(result.totalBackupProjects)} y ${result.totalBackupPlans} ${fmtPlan(result.totalBackupPlans)} ya estaban guardados.`
+            : `Backup synced — all ${result.totalBackupProjects} ${fmtProj(result.totalBackupProjects)} and ${result.totalBackupPlans} ${fmtPlan(result.totalBackupPlans)} were already saved.`,
+        });
+      }
+    } catch {
+      setBackupStatus({
+        kind: 'error',
+        message: isEsMenu
+          ? 'Archivo de respaldo no válido. Selecciona un archivo .json exportado por PlanoVivo.'
+          : 'Invalid backup file. Please choose a valid PlanoVivo .json backup.',
+      });
+    } finally {
+      setBackupBusy(null);
+    }
   };
 
   return (
@@ -652,6 +756,86 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </button>
             </div>
           </form>
+
+          {/* 6. DATA & BACKUPS (LOCAL EXPORT / IMPORT) */}
+          <section className="space-y-3 pt-3 border-t border-[#e2e8f0]">
+            <div className="flex items-center gap-1.5">
+              <Database className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
+              <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                {isEsMenu ? 'Datos y Respaldos' : 'Data & Backups'}
+              </h3>
+            </div>
+
+            <p className="text-xs text-[#475569] leading-relaxed">
+              {isEsMenu
+                ? 'Exporta o restaura tus proyectos, planos escaneados (imágenes y etiquetas) y estrellas de dominio en un archivo .json. Tu clave API nunca se incluye en el respaldo.'
+                : 'Export or restore all custom projects, scanned plans (images and hotspots), and 5-star mastery scores in a single .json file. Your Gemini API key is never included.'}
+            </p>
+
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={handleImportFileChange}
+              className="hidden"
+            />
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => void handleExportBackup()}
+                disabled={backupBusy !== null}
+                className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md border border-[#cbd5e1] bg-[#f8fafc] text-[#0f172a] text-xs font-semibold hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] disabled:opacity-50 transition"
+              >
+                <Download className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
+                <span>
+                  {backupBusy === 'export'
+                    ? isEsMenu
+                      ? 'Exportando…'
+                      : 'Exporting…'
+                    : isEsMenu
+                      ? 'Exportar Respaldo (.json)'
+                      : 'Export Backup (.json)'}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => importInputRef.current?.click()}
+                disabled={backupBusy !== null}
+                className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-xs font-semibold hover:bg-[#ccfbf1] disabled:opacity-50 transition"
+              >
+                <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>
+                  {backupBusy === 'import'
+                    ? isEsMenu
+                      ? 'Restaurando…'
+                      : 'Restoring…'
+                    : isEsMenu
+                      ? 'Importar Respaldo (.json)'
+                      : 'Import Backup (.json)'}
+                </span>
+              </button>
+            </div>
+
+            {backupStatus && (
+              <p
+                role="status"
+                className={`flex items-start gap-1.5 rounded-md border px-3 py-2 text-xs font-medium leading-snug ${
+                  backupStatus.kind === 'success'
+                    ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d]'
+                    : 'border-[#fecaca] bg-[#fef2f2] text-[#dc2626]'
+                }`}
+              >
+                {backupStatus.kind === 'success' ? (
+                  <Check className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                )}
+                <span>{backupStatus.message}</span>
+              </p>
+            )}
+          </section>
         </div>
 
         {/* Footer */}

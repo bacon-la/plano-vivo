@@ -56,6 +56,7 @@ import {
   deleteProjectAndPlans,
   loadProjectsAndPlans,
   PRACTICE_PROJECT_ID,
+  requestPersistentStorage,
   type CustomPlanCallout,
   type CustomPlanDeck,
   type UserProject,
@@ -527,9 +528,11 @@ export default function App() {
     [clearFeedbackTimers, speakTargetIfEnabled]
   );
 
-  // Load projects & custom plans from IndexedDB (auto-migrating legacy plans into a default project)
+  // Load projects & custom plans from IndexedDB (auto-recovering orphaned plans)
+  // and silently request persistent storage so mobile browsers avoid auto-eviction
   useEffect(() => {
     let active = true;
+    requestPersistentStorage();
     const defaultProjName = progressRef.current.interfaceLang === 'es' ? 'Mis Planos' : 'My Plans';
     loadProjectsAndPlans(defaultProjName).then(({ projects: loadedProjects, plans: loadedPlans }) => {
       if (!active) return;
@@ -784,6 +787,33 @@ export default function App() {
     setPendingSharedFile(file);
     setShowUploadModal(true);
   };
+
+  const handleBackupRestored = useCallback(
+    (restored: {
+      projects: UserProject[];
+      plans: CustomPlanDeck[];
+      mastery: SheetMasteryMap;
+    }) => {
+      setProjects(restored.projects);
+      setCustomPlans(restored.plans);
+      setSheetMastery(restored.mastery);
+
+      // If user is currently viewing an empty custom project that now has restored plans,
+      // select its first restored sheet immediately.
+      if (
+        activeProjectId !== PRACTICE_PROJECT_ID &&
+        activeSource.kind === 'custom' &&
+        !activeSource.planId
+      ) {
+        const projPlans = restored.plans.filter((p) => p.projectId === activeProjectId);
+        if (projPlans.length > 0) {
+          setActiveSource({ kind: 'custom', planId: projPlans[0].id });
+          resetRoundWithItems(projPlans[0].callouts, 'identificar', false);
+        }
+      }
+    },
+    [activeProjectId, activeSource, resetRoundWithItems]
+  );
 
   const handleDeleteCustomPlan = async (planId: string) => {
     await deleteCustomPlan(planId);
@@ -2511,6 +2541,7 @@ export default function App() {
           onChangeRegion={handleSelectRegion}
           onChangeDefinitionLang={handleChangeDefinitionLang}
           onChangeAutoReadDefinitions={handleChangeAutoReadDefinitions}
+          onBackupRestored={handleBackupRestored}
           onKeyChanged={(ready) => setHasApiKey(ready)}
           onClose={() => setShowSettingsModal(false)}
         />

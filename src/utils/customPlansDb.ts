@@ -52,6 +52,9 @@ function openDb(): Promise<IDBDatabase> {
 
     const request = window.indexedDB.open(DB_NAME, DB_VERSION);
 
+    // Database Stability Rule: NEVER delete or recreate existing object stores.
+    // Only create stores/indexes when they do not already exist so future schema
+    // updates preserve every user-uploaded plan and project.
     request.onupgradeneeded = () => {
       const db = request.result;
       if (!db.objectStoreNames.contains(PLANS_STORE)) {
@@ -61,6 +64,9 @@ function openDb(): Promise<IDBDatabase> {
       } else {
         const tx = request.transaction;
         const store = tx?.objectStore(PLANS_STORE);
+        if (store && !store.indexNames.contains('createdAt')) {
+          store.createIndex('createdAt', 'createdAt', { unique: false });
+        }
         if (store && !store.indexNames.contains('projectId')) {
           store.createIndex('projectId', 'projectId', { unique: false });
         }
@@ -69,6 +75,12 @@ function openDb(): Promise<IDBDatabase> {
       if (!db.objectStoreNames.contains(PROJECTS_STORE)) {
         const projStore = db.createObjectStore(PROJECTS_STORE, { keyPath: 'id' });
         projStore.createIndex('createdAt', 'createdAt', { unique: false });
+      } else {
+        const tx = request.transaction;
+        const projStore = tx?.objectStore(PROJECTS_STORE);
+        if (projStore && !projStore.indexNames.contains('createdAt')) {
+          projStore.createIndex('createdAt', 'createdAt', { unique: false });
+        }
       }
     };
 
@@ -76,6 +88,32 @@ function openDb(): Promise<IDBDatabase> {
     request.onerror = () =>
       reject(request.error ?? new Error('No se pudo abrir el almacenamiento local de planos.'));
   });
+}
+
+/**
+ * Silently asks the browser for persistent storage so mobile OSes avoid
+ * auto-evicting IndexedDB plan scans under storage pressure.
+ */
+export function requestPersistentStorage(): void {
+  if (typeof navigator === 'undefined') return;
+  try {
+    const persistFn = navigator.storage?.persist;
+    if (typeof persistFn === 'function') {
+      void Promise.resolve(persistFn.call(navigator.storage)).catch(() => undefined);
+    }
+  } catch {
+    // Ignore unsupported browsers or restricted iframe origins
+  }
+}
+
+function isOrphanedProjectId(
+  projectId: string | undefined,
+  projectMap: Map<string, UserProject>
+): boolean {
+  if (typeof projectId !== 'string') return true;
+  const trimmed = projectId.trim();
+  if (!trimmed || trimmed === PRACTICE_PROJECT_ID) return true;
+  return !projectMap.has(trimmed);
 }
 
 export async function getAllProjects(): Promise<UserProject[]> {
@@ -132,8 +170,9 @@ export async function ensureDefaultCustomProject(defaultName = 'My Plans'): Prom
 
 /**
  * Loads all user projects and custom plans from IndexedDB.
- * Automatically migrates any legacy scanned sheets that predate Projects
- * into a default "My Plans" project so zero existing scans are ever lost.
+ * Automatically recovers any orphaned plans (missing projectId or pointing to
+ * a non-existent project) by assigning them to the default "My Plans" project
+ * and persisting the fix so previously scanned sheets always reappear.
  */
 export async function loadProjectsAndPlans(
   defaultProjectName = 'My Plans'
@@ -141,37 +180,43 @@ export async function loadProjectsAndPlans(
   try {
     const db = await openDb();
     const [rawProjects, rawPlans] = await Promise.all([
-      new Promise<UserProject[]>((resolve, reject) => {
-        const tx = db.transaction(PROJECTS_STORE, 'readonly');
-        const req = tx.objectStore(PROJECTS_STORE).getAll();
-        req.onsuccess = () => resolve((req.result as UserProject[]) ?? []);
-        req.onerror = () => reject(req.error ?? new Error('Error al leer proyectos.'));
-      }),
-      new Promise<Array<Omit<CustomPlanDeck, 'projectId'> & { projectId?: string }>>(
-        (resolve, reject) => {
-          const tx = db.transaction(PLANS_STORE, 'readonly');
-          const req = tx.objectStore(PLANS_STORE).getAll();
-          req.onsuccess = () =>
-            resolve(
-              (req.result as Array<Omit<CustomPlanDeck, 'projectId'> & { projectId?: string }>) ??
-                []
-            );
-          req.onerror = () => reject(req.error ?? new Error('Error al leer planos guardados.'));
-        }
-      ),
+      db.objectStoreNames.contains(PROJECTS_STORE)
+        ? new Promise<UserProject[]>((resolve, reject) => {
+            const tx = db.transaction(PROJECTS_STORE, 'readonly');
+            const req = tx.objectStore(PROJECTS_STORE).getAll();
+            req.onsuccess = () => resolve((req.result as UserProject[]) ?? []);
+            req.onerror = () => reject(req.error ?? new Error('Error al leer proyectos.'));
+          })
+        : Promise.resolve<UserProject[]>([]),
+      db.objectStoreNames.contains(PLANS_STORE)
+        ? new Promise<Array<Omit<CustomPlanDeck, 'projectId'> & { projectId?: string }>>(
+            (resolve, reject) => {
+              const tx = db.transaction(PLANS_STORE, 'readonly');
+              const req = tx.objectStore(PLANS_STORE).getAll();
+              req.onsuccess = () =>
+                resolve(
+                  (req.result as Array<Omit<CustomPlanDeck, 'projectId'> & { projectId?: string }>) ??
+                    []
+                );
+              req.onerror = () =>
+                reject(req.error ?? new Error('Error al leer planos guardados.'));
+            }
+          )
+        : Promise.resolve<Array<Omit<CustomPlanDeck, 'projectId'> & { projectId?: string }>>([]),
     ]);
 
-    const projectMap = new Map<string, UserProject>(rawProjects.map((p) => [p.id, p]));
-    const plansNeedingMigration = rawPlans.filter(
-      (p) => !p.projectId || !projectMap.has(p.projectId)
+    const projectMap = new Map<string, UserProject>(
+      rawProjects
+        .filter((p) => p && typeof p.id === 'string' && p.id.trim() && p.id !== PRACTICE_PROJECT_ID)
+        .map((p) => [p.id, p])
     );
 
-    if (plansNeedingMigration.length > 0) {
+    const orphanedPlans = rawPlans.filter((p) => isOrphanedProjectId(p.projectId, projectMap));
+
+    if (orphanedPlans.length > 0) {
       let fallbackProject = projectMap.get(DEFAULT_CUSTOM_PROJECT_ID);
       if (!fallbackProject) {
-        const oldestTs = Math.min(
-          ...plansNeedingMigration.map((p) => p.createdAt || Date.now())
-        );
+        const oldestTs = Math.min(...orphanedPlans.map((p) => p.createdAt || Date.now()));
         fallbackProject = {
           id: DEFAULT_CUSTOM_PROJECT_ID,
           name: defaultProjectName,
@@ -184,15 +229,15 @@ export async function loadProjectsAndPlans(
         const tx = db.transaction([PROJECTS_STORE, PLANS_STORE], 'readwrite');
         tx.objectStore(PROJECTS_STORE).put(fallbackProject);
         const planStore = tx.objectStore(PLANS_STORE);
-        for (const legacy of plansNeedingMigration) {
-          const migrated: CustomPlanDeck = {
-            ...legacy,
+        for (const orphan of orphanedPlans) {
+          const recovered: CustomPlanDeck = {
+            ...orphan,
             projectId: fallbackProject.id,
           };
-          planStore.put(migrated);
+          planStore.put(recovered);
         }
         tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error ?? new Error('Error al migrar planos.'));
+        tx.onerror = () => reject(tx.error ?? new Error('Error al recuperar planos guardados.'));
       });
     }
 
@@ -200,8 +245,9 @@ export async function loadProjectsAndPlans(
     const plans: CustomPlanDeck[] = rawPlans
       .map((p) => ({
         ...p,
-        projectId:
-          p.projectId && projectMap.has(p.projectId) ? p.projectId : DEFAULT_CUSTOM_PROJECT_ID,
+        projectId: isOrphanedProjectId(p.projectId, projectMap)
+          ? DEFAULT_CUSTOM_PROJECT_ID
+          : (p.projectId as string),
       }))
       .sort((a, b) => b.createdAt - a.createdAt);
 
@@ -209,6 +255,97 @@ export async function loadProjectsAndPlans(
   } catch {
     return { projects: [], plans: [] };
   }
+}
+
+/**
+ * Merges imported backup projects and plans into IndexedDB without duplicating
+ * existing records (deduped by ID). Any imported plan referencing a missing
+ * project is safely placed into the default "My Plans" project.
+ */
+export async function mergeProjectsAndPlans(
+  incomingProjects: UserProject[],
+  incomingPlans: CustomPlanDeck[],
+  defaultProjectName = 'My Plans'
+): Promise<{
+  projectsAdded: number;
+  plansAdded: number;
+  projects: UserProject[];
+  plans: CustomPlanDeck[];
+}> {
+  const existing = await loadProjectsAndPlans(defaultProjectName);
+  const existingProjectIds = new Set(existing.projects.map((p) => p.id));
+  const existingPlanIds = new Set(existing.plans.map((p) => p.id));
+
+  const combinedProjectMap = new Map<string, UserProject>(
+    existing.projects.map((p) => [p.id, p])
+  );
+  const projectsToInsert: UserProject[] = [];
+
+  for (const proj of incomingProjects) {
+    if (!proj.id || proj.id === PRACTICE_PROJECT_ID) continue;
+    if (!combinedProjectMap.has(proj.id)) {
+      combinedProjectMap.set(proj.id, proj);
+      projectsToInsert.push(proj);
+    }
+  }
+
+  const plansToInsert: CustomPlanDeck[] = [];
+  let needsFallbackProject = false;
+
+  for (const plan of incomingPlans) {
+    if (!plan.id || existingPlanIds.has(plan.id)) continue;
+    existingPlanIds.add(plan.id);
+    const validProjId =
+      plan.projectId &&
+      plan.projectId !== PRACTICE_PROJECT_ID &&
+      combinedProjectMap.has(plan.projectId)
+        ? plan.projectId
+        : DEFAULT_CUSTOM_PROJECT_ID;
+    if (validProjId === DEFAULT_CUSTOM_PROJECT_ID && !combinedProjectMap.has(DEFAULT_CUSTOM_PROJECT_ID)) {
+      needsFallbackProject = true;
+    }
+    plansToInsert.push({
+      ...plan,
+      projectId: validProjId,
+    });
+  }
+
+  if (needsFallbackProject) {
+    const fallbackProject: UserProject = {
+      id: DEFAULT_CUSTOM_PROJECT_ID,
+      name: defaultProjectName,
+      createdAt: Date.now(),
+    };
+    combinedProjectMap.set(fallbackProject.id, fallbackProject);
+    if (!existingProjectIds.has(fallbackProject.id)) {
+      projectsToInsert.push(fallbackProject);
+    }
+  }
+
+  if (projectsToInsert.length > 0 || plansToInsert.length > 0) {
+    const db = await openDb();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction([PROJECTS_STORE, PLANS_STORE], 'readwrite');
+      const projStore = tx.objectStore(PROJECTS_STORE);
+      const planStore = tx.objectStore(PLANS_STORE);
+      for (const proj of projectsToInsert) {
+        projStore.put(proj);
+      }
+      for (const plan of plansToInsert) {
+        planStore.put(plan);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error ?? new Error('Error al restaurar el respaldo.'));
+    });
+  }
+
+  const refreshed = await loadProjectsAndPlans(defaultProjectName);
+  return {
+    projectsAdded: projectsToInsert.length,
+    plansAdded: plansToInsert.length,
+    projects: refreshed.projects,
+    plans: refreshed.plans,
+  };
 }
 
 export async function getAllCustomPlans(): Promise<CustomPlanDeck[]> {
