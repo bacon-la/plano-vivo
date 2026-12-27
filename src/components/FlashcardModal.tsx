@@ -36,6 +36,7 @@ interface FlashcardModalProps {
   direction: LearningDirection;
   interfaceLang: InterfaceLang;
   region: RegionCode;
+  includeEspana?: boolean;
   definitionLang: DefinitionLang;
   proficiency: ProficiencyLevel;
   autoReadEnabled: boolean;
@@ -218,6 +219,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   direction,
   interfaceLang,
   region,
+  includeEspana = false,
   definitionLang,
   proficiency,
   autoReadEnabled,
@@ -1074,27 +1076,29 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 <Volume2 className="w-4 h-4 text-[#64748b] mt-1 shrink-0" aria-hidden="true" />
               </button>
 
-              <button
-                type="button"
-                onClick={() => onSpeakSpanish(activeItem.variants.espana.spoken, 'espana')}
-                className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
-              >
-                <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-[#64748b]">España</p>
-                  <p className="font-mono-tech text-base font-bold text-[#0f172a] leading-snug">
-                    {espanaText}
-                  </p>
-                  {activeItem.variants.espana.altSlang && (
-                    <p className="text-sm text-[#475569] leading-snug">
-                      {copy.flashcardModal.alternative}{' '}
-                      <span className="font-mono-tech text-[#334155]">
-                        {activeItem.variants.espana.altSlang}
-                      </span>
+              {includeEspana && (
+                <button
+                  type="button"
+                  onClick={() => onSpeakSpanish(activeItem.variants.espana.spoken, 'espana')}
+                  className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
+                >
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-medium text-[#64748b]">España</p>
+                    <p className="font-mono-tech text-base font-bold text-[#0f172a] leading-snug">
+                      {espanaText}
                     </p>
-                  )}
-                </div>
-                <Volume2 className="w-4 h-4 text-[#64748b] mt-1 shrink-0" aria-hidden="true" />
-              </button>
+                    {activeItem.variants.espana.altSlang && (
+                      <p className="text-sm text-[#475569] leading-snug">
+                        {copy.flashcardModal.alternative}{' '}
+                        <span className="font-mono-tech text-[#334155]">
+                          {activeItem.variants.espana.altSlang}
+                        </span>
+                      </p>
+                    )}
+                  </div>
+                  <Volume2 className="w-4 h-4 text-[#64748b] mt-1 shrink-0" aria-hidden="true" />
+                </button>
+              )}
             </div>
           </div>
 

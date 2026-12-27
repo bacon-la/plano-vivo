@@ -70,6 +70,7 @@ import {
   deleteSheetMastery,
   hasStoredLearningDirection,
   loadActiveProjectId,
+  loadIncludeEspana,
   loadLearningDirection,
   loadProgress,
   loadSheetMastery,
@@ -78,6 +79,7 @@ import {
   recordMiss,
   recordSheetMastery,
   saveActiveProjectId,
+  saveIncludeEspana,
   saveLearningDirection,
   saveProgress,
   type PersistedProgress,
@@ -86,7 +88,6 @@ import {
 } from './utils/storage';
 
 const RAPIDO_DURATION_SEC = 60;
-const REGION_CYCLE_ORDER: RegionCode[] = ['obra', 'formal', 'espana'];
 
 type ActiveSource =
   | { kind: 'builtin'; levelId: LevelId }
@@ -133,6 +134,7 @@ export default function App() {
     () => !hasStoredLearningDirection()
   );
   const [progress, setProgress] = useState<PersistedProgress>(() => loadProgress());
+  const [includeEspana, setIncludeEspana] = useState<boolean>(() => loadIncludeEspana());
   const [sheetMastery, setSheetMastery] = useState<SheetMasteryMap>(() => loadSheetMastery());
   const [activeSource, setActiveSource] = useState<ActiveSource>({
     kind: 'builtin',
@@ -380,6 +382,8 @@ export default function App() {
   sheetMasteryRef.current = sheetMastery;
   const directionRef = useRef(direction);
   directionRef.current = direction;
+  const includeEspanaRef = useRef(includeEspana);
+  includeEspanaRef.current = includeEspana;
 
   const clearFeedbackTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -874,9 +878,29 @@ export default function App() {
     });
   }, []);
 
+  const handleChangeIncludeEspana = useCallback((enabled: boolean) => {
+    saveIncludeEspana(enabled);
+    includeEspanaRef.current = enabled;
+    setIncludeEspana(enabled);
+
+    if (!enabled && progressRef.current.region === 'espana') {
+      stopSpeaking();
+      setProgress((prev) => {
+        if (prev.region !== 'espana') return prev;
+        const updated: PersistedProgress = { ...prev, region: 'obra' };
+        saveProgress(updated);
+        return updated;
+      });
+    }
+  }, []);
+
   const handleCycleRegion = useCallback(() => {
-    const currentIdx = REGION_CYCLE_ORDER.indexOf(progressRef.current.region);
-    const nextRegion = REGION_CYCLE_ORDER[(currentIdx + 1) % REGION_CYCLE_ORDER.length];
+    const cycleOrder: RegionCode[] = includeEspanaRef.current
+      ? ['obra', 'formal', 'espana']
+      : ['obra', 'formal'];
+    const currentIdx = cycleOrder.indexOf(progressRef.current.region);
+    const nextRegion =
+      currentIdx < 0 ? 'obra' : cycleOrder[(currentIdx + 1) % cycleOrder.length];
 
     setProgress((prev) => {
       const updated: PersistedProgress = { ...prev, region: nextRegion };
@@ -2058,9 +2082,13 @@ export default function App() {
                                 : `Regional variant: ${REGION_META[region].shortLabel}. Tap to cycle.`
                             }
                             title={
-                              interfaceLang === 'es'
-                                ? 'Cambiar variante: Obra → Formal → España'
-                                : 'Cycle variant: Obra → Formal → España'
+                              includeEspana
+                                ? interfaceLang === 'es'
+                                  ? 'Cambiar variante: Obra → Formal → España'
+                                  : 'Cycle variant: Obra → Formal → España'
+                                : interfaceLang === 'es'
+                                  ? 'Cambiar variante: Obra ↔ Formal'
+                                  : 'Cycle variant: Obra ↔ Formal'
                             }
                             className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 font-mono-tech text-[10px] sm:text-[11px] font-semibold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
                           >
@@ -2293,9 +2321,13 @@ export default function App() {
                           : `Regional variant: ${REGION_META[region].shortLabel}. Tap to cycle.`
                       }
                       title={
-                        interfaceLang === 'es'
-                          ? 'Cambiar variante: Obra → Formal → España'
-                          : 'Cycle variant: Obra → Formal → España'
+                        includeEspana
+                          ? interfaceLang === 'es'
+                            ? 'Cambiar variante: Obra → Formal → España'
+                            : 'Cycle variant: Obra → Formal → España'
+                          : interfaceLang === 'es'
+                            ? 'Cambiar variante: Obra ↔ Formal'
+                            : 'Cycle variant: Obra ↔ Formal'
                       }
                       className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 font-mono-tech text-[10px] sm:text-[11px] font-semibold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
                     >
@@ -2347,9 +2379,13 @@ export default function App() {
                             : `Regional variant: ${REGION_META[region].shortLabel}. Tap to cycle.`
                         }
                         title={
-                          interfaceLang === 'es'
-                            ? 'Cambiar variante: Obra → Formal → España'
-                            : 'Cycle variant: Obra → Formal → España'
+                          includeEspana
+                            ? interfaceLang === 'es'
+                              ? 'Cambiar variante: Obra → Formal → España'
+                              : 'Cycle variant: Obra → Formal → España'
+                            : interfaceLang === 'es'
+                              ? 'Cambiar variante: Obra ↔ Formal'
+                              : 'Cycle variant: Obra ↔ Formal'
                         }
                         className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 font-mono-tech text-[11px] font-semibold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
                       >
@@ -2556,6 +2592,7 @@ export default function App() {
           direction={direction}
           interfaceLang={interfaceLang}
           region={region}
+          includeEspana={includeEspana}
           definitionLang={definitionLang}
           proficiency={proficiency}
           autoReadEnabled={progress.voiceEnabled && progress.autoReadDefinitions}
@@ -2629,12 +2666,14 @@ export default function App() {
           interfaceLang={interfaceLang}
           bilingualQuizStyle={bilingualQuizStyle}
           region={region}
+          includeEspana={includeEspana}
           definitionLang={definitionLang}
           autoReadDefinitions={progress.autoReadDefinitions}
           onChangeDirection={handleChangeDirection}
           onChangeInterfaceLang={handleChangeInterfaceLang}
           onChangeBilingualQuizStyle={handleChangeBilingualQuizStyle}
           onChangeRegion={handleSelectRegion}
+          onChangeIncludeEspana={handleChangeIncludeEspana}
           onChangeDefinitionLang={handleChangeDefinitionLang}
           onChangeAutoReadDefinitions={handleChangeAutoReadDefinitions}
           onBackupRestored={handleBackupRestored}

@@ -40,12 +40,14 @@ interface SettingsModalProps {
   direction: LearningDirection;
   bilingualQuizStyle: BilingualQuizStyle;
   region: RegionCode;
+  includeEspana: boolean;
   definitionLang: DefinitionLang;
   autoReadDefinitions: boolean;
   onChangeInterfaceLang: (lang: InterfaceLang) => void;
   onChangeDirection: (direction: LearningDirection) => void;
   onChangeBilingualQuizStyle: (style: BilingualQuizStyle) => void;
   onChangeRegion: (region: RegionCode) => void;
+  onChangeIncludeEspana: (enabled: boolean) => void;
   onChangeDefinitionLang: (lang: DefinitionLang) => void;
   onChangeAutoReadDefinitions: (enabled: boolean) => void;
   onBackupRestored?: (data: {
@@ -106,12 +108,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   direction,
   bilingualQuizStyle,
   region,
+  includeEspana,
   definitionLang,
   autoReadDefinitions,
   onChangeInterfaceLang,
   onChangeDirection,
   onChangeBilingualQuizStyle,
   onChangeRegion,
+  onChangeIncludeEspana,
   onChangeDefinitionLang,
   onChangeAutoReadDefinitions,
   onBackupRestored,
@@ -480,7 +484,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 aria-label="Regional Variant"
                 className="flex flex-col gap-1"
               >
-                {(['obra', 'formal', 'espana'] as RegionCode[]).map((code) => {
+                {(
+                  includeEspana ? (['obra', 'formal', 'espana'] as RegionCode[]) : (['obra', 'formal'] as RegionCode[])
+                ).map((code) => {
                   const active = region === code;
                   return (
                     <button
@@ -500,6 +506,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     </button>
                   );
                 })}
+              </div>
+
+              {/* Include España Variant Toggle (OFF by default) */}
+              <div className="flex items-center justify-between gap-2 rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2">
+                <span className="text-[11px] font-medium text-[#334155] leading-snug">
+                  {isEsMenu ? 'Incluir variante de España' : 'Include España variant'}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={includeEspana}
+                  aria-label={isEsMenu ? 'Incluir variante de España' : 'Include España variant'}
+                  onClick={() => onChangeIncludeEspana(!includeEspana)}
+                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 ${
+                    includeEspana ? 'bg-[#0d9488]' : 'bg-[#cbd5e1]'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                      includeEspana ? 'translate-x-4' : 'translate-x-0'
+                    }`}
+                  />
+                </button>
               </div>
             </div>
 

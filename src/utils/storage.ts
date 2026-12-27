@@ -12,6 +12,7 @@ const STORAGE_KEY = 'planovivo_progress_v1';
 const DIRECTION_STORAGE_KEY = 'planovivo_direction';
 const MASTERY_STORAGE_KEY = 'planovivo_mastery';
 const ACTIVE_PROJECT_STORAGE_KEY = 'planovivo_active_project';
+const INCLUDE_ESPANA_STORAGE_KEY = 'planovivo_include_espana';
 
 function normalizeDirection(raw: string | null): LearningDirection | null {
   if (!raw) return null;
@@ -67,6 +68,24 @@ export function saveActiveProjectId(projectId: string): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(ACTIVE_PROJECT_STORAGE_KEY, projectId);
+  } catch {
+    // Ignore quota errors in private browsing modes
+  }
+}
+
+export function loadIncludeEspana(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    return window.localStorage.getItem(INCLUDE_ESPANA_STORAGE_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveIncludeEspana(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(INCLUDE_ESPANA_STORAGE_KEY, enabled ? 'true' : 'false');
   } catch {
     // Ignore quota errors in private browsing modes
   }
@@ -135,7 +154,9 @@ export function loadProgress(): PersistedProgress {
       missedTerms: parsed.missedTerms && typeof parsed.missedTerms === 'object' ? parsed.missedTerms : {},
       interfaceLang,
       region:
-        parsed.region === 'obra' || parsed.region === 'formal' || parsed.region === 'espana'
+        parsed.region === 'obra' ||
+        parsed.region === 'formal' ||
+        (parsed.region === 'espana' && loadIncludeEspana())
           ? parsed.region
           : 'obra',
       definitionLang:
