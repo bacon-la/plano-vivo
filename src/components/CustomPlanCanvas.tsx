@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import {
   formatCallout,
+  getTargetTerm,
   type GameMode,
+  type LearningDirection,
   type RegionCode,
 } from '../data/blueprints';
 import type { CustomPlanCallout, CustomPlanDeck } from '../utils/customPlansDb';
@@ -11,6 +13,7 @@ import type { CanvasFeedback } from './BlueprintCanvas';
 interface CustomPlanCanvasProps {
   plan: CustomPlanDeck;
   mode: Extract<GameMode, 'identificar' | 'estudio'>;
+  direction: LearningDirection;
   region: RegionCode;
   foundIds: Set<string>;
   aimedId: string | null;
@@ -45,6 +48,7 @@ interface TransformState {
 export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
   plan,
   mode,
+  direction,
   region,
   foundIds,
   aimedId,
@@ -387,10 +391,20 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
       onPointerLeave={handleContainerPointerUpOrCancel}
       onWheel={handleWheel}
       style={{ touchAction: 'none' }}
-      className={`relative flex-1 min-h-0 w-full cad-paper-bg overflow-hidden flex items-center justify-center p-1.5 sm:p-3 lg:p-4 select-none ${
+      className={`relative flex-1 min-h-0 w-full bg-white md:cad-paper-bg overflow-hidden flex items-center justify-center px-0 py-0 mx-0 border-x-0 rounded-none md:p-3 lg:p-4 select-none ${
         isZoomed ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
     >
+      {/* Slim Top & Bottom Blueprint Grid Accent Strips (Mobile Full-Bleed Only) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-2 cad-grid-strip border-b border-[#cbd5e1]/80 z-[1] md:hidden"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-2 cad-grid-strip border-t border-[#cbd5e1]/80 z-[1] md:hidden"
+      />
+
       <div
         className="w-full h-full flex items-center justify-center will-change-transform"
         style={{
@@ -403,7 +417,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
           preserveAspectRatio="xMidYMid meet"
           role="img"
           aria-label={`${plan.title} — ${plan.trade}`}
-          className="w-full h-full max-w-6xl select-none drop-shadow-[0_1px_4px_rgba(15,23,42,0.08)]"
+          className="w-full h-full md:max-w-6xl select-none shadow-none md:drop-shadow-[0_1px_4px_rgba(15,23,42,0.08)]"
         >
           <defs>
             <filter id="custom-teal-glow" x="-20%" y="-20%" width="140%" height="140%">
@@ -411,15 +425,23 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
             </filter>
           </defs>
 
-          {/* Crisp Drafting Sheet Base */}
+          {/* Crisp Drafting Sheet Base (Borderless on mobile, framed on md+) */}
           <rect
             x="0"
             y="0"
             width={vw}
             height={vh}
             fill="#ffffff"
+          />
+          <rect
+            x="0"
+            y="0"
+            width={vw}
+            height={vh}
+            fill="none"
             stroke="#cbd5e1"
             strokeWidth="2"
+            className="hidden md:block"
           />
 
           {/* Uploaded Cropped Construction Plan Image */}
@@ -484,7 +506,9 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                   tabIndex={disabled ? -1 : 0}
                   aria-label={
                     mode === 'estudio' || isFound
-                      ? `${formatCallout(callout, region)} (${callout.english})`
+                      ? `${getTargetTerm(callout, direction, region)} (${
+                          direction === 'es-en' ? formatCallout(callout, region) : callout.english
+                        })`
                       : `${labelWord} ${callout.code}`
                   }
                   onPointerDown={(e) => handleCalloutPointerDown(e, callout)}
@@ -663,7 +687,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
             (() => {
               const label =
                 mode === 'estudio'
-                  ? formatCallout(aimedCallout, region)
+                  ? getTargetTerm(aimedCallout, direction, region)
                   : `${labelWord} ${aimedCallout.code}`;
               const trimmed = label.length > 34 ? `${label.slice(0, 33)}…` : label;
               const estWidth = Math.max(92, trimmed.length * 7.4 + 22) * uiScale;
@@ -742,7 +766,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
         onPointerDown={(e) => e.stopPropagation()}
         onWheel={(e) => e.stopPropagation()}
         aria-label="Controles de zoom del plano"
-        className="absolute bottom-2.5 right-2.5 sm:bottom-4 sm:right-4 z-10 flex items-center gap-0.5 rounded-md border border-[#cbd5e1] bg-white/95 p-1 shadow-md backdrop-blur-xs"
+        className="absolute bottom-3.5 right-2.5 md:bottom-4 md:right-4 z-10 flex items-center gap-0.5 rounded-md border border-[#cbd5e1] bg-white/95 p-1 shadow-md backdrop-blur-xs"
       >
         <button
           type="button"

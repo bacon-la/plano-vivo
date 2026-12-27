@@ -8,12 +8,14 @@ import {
   Globe,
   GraduationCap,
   KeyRound,
+  Languages,
   Trash2,
   X,
 } from 'lucide-react';
 import {
   REGION_META,
   type DefinitionLang,
+  type LearningDirection,
   type ProficiencyLevel,
   type RegionCode,
 } from '../data/blueprints';
@@ -22,11 +24,14 @@ import {
   getStoredApiKey,
   saveStoredApiKey,
 } from '../services/planScanner';
+import { getUiCopy } from '../utils/i18n';
 
 interface SettingsModalProps {
+  direction: LearningDirection;
   proficiency: ProficiencyLevel;
   region: RegionCode;
   definitionLang: DefinitionLang;
+  onChangeDirection: (direction: LearningDirection) => void;
   onChangeProficiency: (level: ProficiencyLevel) => void;
   onChangeRegion: (region: RegionCode) => void;
   onChangeDefinitionLang: (lang: DefinitionLang) => void;
@@ -34,13 +39,15 @@ interface SettingsModalProps {
   onKeyChanged?: (hasKey: boolean) => void;
 }
 
-const PROFICIENCY_OPTIONS: Array<{
+interface ProficiencyOptionMeta {
   id: ProficiencyLevel;
   labelEn: string;
   labelEs: string;
   descEn: string;
   descEs: string;
-}> = [
+}
+
+const PROFICIENCY_OPTIONS_EN_ES: ProficiencyOptionMeta[] = [
   {
     id: 'beginner',
     labelEn: 'Beginner',
@@ -64,10 +71,36 @@ const PROFICIENCY_OPTIONS: Array<{
   },
 ];
 
+const PROFICIENCY_OPTIONS_ES_EN: ProficiencyOptionMeta[] = [
+  {
+    id: 'beginner',
+    labelEn: 'Beginner',
+    labelEs: 'Principiante',
+    descEn: 'Spanish menus, buttons, feedback & definitions — only quizzed terms in English.',
+    descEs: 'Menús, botones, comentarios y definiciones en español — solo los términos del plano en inglés.',
+  },
+  {
+    id: 'intermediate',
+    labelEn: 'Intermediate',
+    labelEs: 'Intermedio',
+    descEn: 'English prompts & definitions (with 1-tap Spanish peek); Spanish menus & settings.',
+    descEs: 'Indicaciones y definiciones en inglés (con vista rápida en español); menús y ajustes en español.',
+  },
+  {
+    id: 'advanced',
+    labelEn: 'Advanced',
+    labelEs: 'Avanzado',
+    descEn: 'Full English immersion across the UI, prompts, and definitions.',
+    descEs: 'Inmersión total en inglés en interfaz, indicaciones y definiciones.',
+  },
+];
+
 export const SettingsModal: React.FC<SettingsModalProps> = ({
+  direction,
   proficiency,
   region,
   definitionLang,
+  onChangeDirection,
   onChangeProficiency,
   onChangeRegion,
   onChangeDefinitionLang,
@@ -77,10 +110,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   const [apiKey, setApiKey] = useState<string>(() => getStoredApiKey());
   const [showKey, setShowKey] = useState(false);
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
-  // API key instructions ALWAYS default to English regardless of proficiency/device language
-  const [apiHelpLang, setApiHelpLang] = useState<'en' | 'es'>('en');
+  // API key instructions automatically match the user's native language (EN for EN->ES, ES for ES->EN)
+  const [apiHelpLang, setApiHelpLang] = useState<'en' | 'es'>(() =>
+    direction === 'es-en' ? 'es' : 'en'
+  );
 
-  const isEsMenu = proficiency === 'advanced';
+  useEffect(() => {
+    setApiHelpLang(direction === 'es-en' ? 'es' : 'en');
+  }, [direction]);
+
+  const isEsMenu = getUiCopy(proficiency, direction).menuIsEs;
+  const proficiencyOptions =
+    direction === 'es-en' ? PROFICIENCY_OPTIONS_ES_EN : PROFICIENCY_OPTIONS_EN_ES;
   const hasExisting = getStoredApiKey().length > 0;
 
   useEffect(() => {
@@ -154,16 +195,107 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
         {/* Scrollable Consolidated Settings Body */}
         <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-5 space-y-5">
-          {/* 1. SPANISH PROFICIENCY LEVEL */}
+          {/* 0. LEARNING DIRECTION SEGMENTED TOGGLE (TOP) */}
           <section className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Languages className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
+              <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                {isEsMenu ? 'Dirección de Aprendizaje' : 'Learning Direction'}
+              </h3>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label={isEsMenu ? 'Dirección de Aprendizaje' : 'Learning Direction'}
+              className="grid grid-cols-2 gap-1.5 rounded-lg border border-[#cbd5e1] bg-[#f8fafc] p-1"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={direction === 'en-es'}
+                onClick={() => onChangeDirection('en-es')}
+                className={`min-h-[54px] rounded-md px-3 py-2 text-left transition ${
+                  direction === 'en-es'
+                    ? 'bg-[#0d9488] text-white shadow-xs'
+                    : 'bg-white text-[#334155] border border-transparent hover:border-[#cbd5e1]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-mono-tech text-xs font-bold tracking-tight">EN → ES</span>
+                  {direction === 'en-es' && (
+                    <Check className="w-3.5 h-3.5 text-white shrink-0" aria-hidden="true" />
+                  )}
+                </div>
+                <p
+                  className={`mt-0.5 text-[11px] font-semibold leading-tight ${
+                    direction === 'en-es' ? 'text-white/95' : 'text-[#0f172a]'
+                  }`}
+                >
+                  Learn Spanish
+                </p>
+                <p
+                  className={`text-[10px] leading-tight ${
+                    direction === 'en-es' ? 'text-white/80' : 'text-[#64748b]'
+                  }`}
+                >
+                  For English speakers
+                </p>
+              </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={direction === 'es-en'}
+                onClick={() => onChangeDirection('es-en')}
+                className={`min-h-[54px] rounded-md px-3 py-2 text-left transition ${
+                  direction === 'es-en'
+                    ? 'bg-[#0d9488] text-white shadow-xs'
+                    : 'bg-white text-[#334155] border border-transparent hover:border-[#cbd5e1]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-1">
+                  <span className="font-mono-tech text-xs font-bold tracking-tight">ES → EN</span>
+                  {direction === 'es-en' && (
+                    <Check className="w-3.5 h-3.5 text-white shrink-0" aria-hidden="true" />
+                  )}
+                </div>
+                <p
+                  className={`mt-0.5 text-[11px] font-semibold leading-tight ${
+                    direction === 'es-en' ? 'text-white/95' : 'text-[#0f172a]'
+                  }`}
+                >
+                  Aprender Inglés
+                </p>
+                <p
+                  className={`text-[10px] leading-tight ${
+                    direction === 'es-en' ? 'text-white/80' : 'text-[#64748b]'
+                  }`}
+                >
+                  Para hispanohablantes
+                </p>
+              </button>
+            </div>
+          </section>
+
+          {/* 1. PROFICIENCY LEVEL (MIRRORED BY DIRECTION) */}
+          <section className="space-y-2 pt-3 border-t border-[#e2e8f0]">
             <div className="flex items-center gap-2">
               <GraduationCap className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
               <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
-                {isEsMenu ? 'Nivel de Español' : 'Spanish Proficiency'}
+                {direction === 'es-en'
+                  ? isEsMenu
+                    ? 'Nivel de Inglés'
+                    : 'English Proficiency'
+                  : isEsMenu
+                    ? 'Nivel de Español'
+                    : 'Spanish Proficiency'}
               </h3>
             </div>
-            <div className="grid grid-cols-1 gap-1.5" role="radiogroup" aria-label="Spanish Proficiency">
-              {PROFICIENCY_OPTIONS.map((opt) => {
+            <div
+              className="grid grid-cols-1 gap-1.5"
+              role="radiogroup"
+              aria-label={direction === 'es-en' ? 'English Proficiency' : 'Spanish Proficiency'}
+            >
+              {proficiencyOptions.map((opt) => {
                 const active = proficiency === opt.id;
                 return (
                   <button
@@ -202,7 +334,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="flex items-center gap-1.5">
                 <Globe className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
                 <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
-                  {isEsMenu ? 'Variante Regional' : 'Regional Variant'}
+                  {isEsMenu ? 'Variante Regional (ES)' : 'Regional Variant (ES)'}
                 </h3>
               </div>
               <div
@@ -248,7 +380,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               >
                 {(
                   [
-                    { id: 'es', label: isEsMenu ? 'Español' : 'Spanish (ES)' },
+                    { id: 'es', label: isEsMenu ? 'Español (ES)' : 'Spanish (ES)' },
                     { id: 'en', label: isEsMenu ? 'Inglés (EN)' : 'English (EN)' },
                   ] as const
                 ).map((opt) => {
@@ -280,7 +412,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
           </section>
 
-          {/* 3. GEMINI API KEY SETUP (ALWAYS DEFAULTS TO ENGLISH + EN/ES TOGGLE) */}
+          {/* 3. GEMINI API KEY SETUP (MATCHES NATIVE LANGUAGE + MANUAL EN/ES TOGGLE) */}
           <form onSubmit={handleSaveKey} className="space-y-3 pt-3 border-t border-[#e2e8f0]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">

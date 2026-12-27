@@ -1,9 +1,9 @@
-import type { LevelId, ProficiencyLevel } from '../data/blueprints';
+import type { LearningDirection, LevelId, ProficiencyLevel } from '../data/blueprints';
 
 export interface UiCopy {
-  /** 'en' for Beginner & Intermediate; 'es' for Advanced */
+  /** True when menus, tabs, settings, and instructions are in Spanish */
   menuIsEs: boolean;
-  /** 'en' for Beginner; 'es' for Intermediate & Advanced */
+  /** True when active gameplay prompts, HUD labels, and feedback are in Spanish */
   promptIsEs: boolean;
   levelTabLabels: Record<LevelId, string>;
   modes: {
@@ -74,23 +74,29 @@ export interface UiCopy {
     missedHeader: string;
     cleanRound: string;
     playAgain: string;
+    repeatSheet: string;
     nextPlan: string;
+    firstSheet: string;
     openStudy: string;
   };
   definitionModal: {
     headerTitle: string;
     langEsLabel: string;
     langEnLabel: string;
-    peekEnglish: string;
-    backToSpanish: string;
-    listenDefinition: string;
+    peekNative: string;
+    backToTarget: string;
+    listenDefinitionEs: string;
+    listenDefinitionEn: string;
     close: string;
   };
   flashcardModal: {
     listen: string;
+    listenEn: string;
+    listenEs: string;
     definition: string;
     deleteBtn: string;
     priorityReview: (count: number) => string;
+    spanishEquivalents: string;
     alsoOnSite: string;
     alternative: string;
     techNote: string;
@@ -100,9 +106,22 @@ export interface UiCopy {
   };
 }
 
-export function getUiCopy(proficiency: ProficiencyLevel): UiCopy {
-  const menuIsEs = proficiency === 'advanced';
-  const promptIsEs = proficiency !== 'beginner';
+export function getUiCopy(
+  proficiency: ProficiencyLevel,
+  direction: LearningDirection = 'en-es'
+): UiCopy {
+  // EN -> ES:
+  //   Beginner:     menus EN, prompts EN (only target term ES)
+  //   Intermediate: menus EN, prompts ES
+  //   Advanced:     menus ES, prompts ES
+  // ES -> EN (exact mirror):
+  //   Principiante: menus ES, prompts ES (only target term EN)
+  //   Intermedio:   menus ES, prompts EN
+  //   Avanzado:     menus EN, prompts EN
+  const menuIsEs =
+    direction === 'en-es' ? proficiency === 'advanced' : proficiency !== 'advanced';
+  const promptIsEs =
+    direction === 'en-es' ? proficiency !== 'beginner' : proficiency === 'beginner';
 
   return {
     menuIsEs,
@@ -140,7 +159,8 @@ export function getUiCopy(proficiency: ProficiencyLevel): UiCopy {
           savedOfflineTitle: 'Planos guardados offline',
           uploadNew: '+ Subir nuevo',
           noCustomPlansLine1: 'Aún no has subido planos propios.',
-          noCustomPlansLine2: 'Usa + Subir Plano para convertir cualquier PDF o detalle en un nivel interactivo offline.',
+          noCustomPlansLine2:
+            'Usa + Subir Plano para convertir cualquier PDF o detalle en un nivel interactivo offline.',
           settingsLabel: 'Ajustes',
           audioMute: 'Silenciar voz y sonidos',
           audioUnmute: 'Activar voz y sonidos',
@@ -155,7 +175,8 @@ export function getUiCopy(proficiency: ProficiencyLevel): UiCopy {
           savedOfflineTitle: 'Saved offline plans',
           uploadNew: '+ Upload new',
           noCustomPlansLine1: 'No custom plans uploaded yet.',
-          noCustomPlansLine2: 'Use + Subir Plano to turn any PDF sheet or detail screenshot into an offline playable deck.',
+          noCustomPlansLine2:
+            'Use + Subir Plano to turn any PDF sheet or detail screenshot into an offline playable deck.',
           settingsLabel: 'Settings',
           audioMute: 'Mute voice and sounds',
           audioUnmute: 'Unmute voice and sounds',
@@ -179,8 +200,8 @@ export function getUiCopy(proficiency: ProficiencyLevel): UiCopy {
         },
     prompt: promptIsEs
       ? {
-          findOnPlan: 'Encuentra en el plano',
-          findCustom: 'Señala el detalle',
+          findOnPlan: direction === 'es-en' ? 'Encuentra' : 'Encuentra en el plano',
+          findCustom: direction === 'es-en' ? 'Encuentra el detalle' : 'Señala el detalle',
           reviewBadge: 'Repaso',
           pointWord: 'Punto',
           labelWord: 'Etiqueta',
@@ -241,13 +262,18 @@ export function getUiCopy(proficiency: ProficiencyLevel): UiCopy {
           wrongTapTimed: (tapped, target) =>
             `−2s · That's ${tapped} — Look for ${target} in amber`,
           wrongBadge: 'WRONG',
-          timedTitle: 'Timed Mode · 60-Second Sprint',
-          timedSubtitle:
-            '5 hearts · Tap to preview, hold 0.6s or tap Confirm · Wrong answer costs 1 heart & 2s.',
-          startSprint: 'Start Sprint (60s)',
-          emptyCustomPlan: 'This plan has no active callouts left.',
-          uploadAnother: 'Upload another plan',
-          deleteEmptyPlan: 'Delete empty plan',
+          timedTitle: menuIsEs
+            ? 'Modo Rápido · Sprint de 60 segundos'
+            : 'Timed Mode · 60-Second Sprint',
+          timedSubtitle: menuIsEs
+            ? '5 vidas · Toca para apuntar y mantén 0.6s o pulsa Confirmar · Error resta 1 vida y 2s.'
+            : '5 hearts · Tap to preview, hold 0.6s or tap Confirm · Wrong answer costs 1 heart & 2s.',
+          startSprint: menuIsEs ? 'Iniciar Sprint (60s)' : 'Start Sprint (60s)',
+          emptyCustomPlan: menuIsEs
+            ? 'Este plano ya no tiene etiquetas activas.'
+            : 'This plan has no active callouts left.',
+          uploadAnother: menuIsEs ? 'Subir otro plano' : 'Upload another plan',
+          deleteEmptyPlan: menuIsEs ? 'Eliminar plano vacío' : 'Delete empty plan',
         },
     summary: menuIsEs
       ? {
@@ -264,7 +290,9 @@ export function getUiCopy(proficiency: ProficiencyLevel): UiCopy {
           missedHeader: 'Términos fallados (priorizados en tu próxima ronda):',
           cleanRound: 'Ronda limpia sin errores. Excelente dominio del plano.',
           playAgain: 'Jugar de nuevo',
+          repeatSheet: 'Repetir plano',
           nextPlan: 'Siguiente plano',
+          firstSheet: 'Siguiente plano (S-1)',
           openStudy: 'Abrir modo Estudio',
         }
       : {
@@ -281,35 +309,52 @@ export function getUiCopy(proficiency: ProficiencyLevel): UiCopy {
           missedHeader: 'Terms missed (prioritized next round):',
           cleanRound: 'Clean sheet with zero errors. Great blueprint reading.',
           playAgain: 'Play Again',
+          repeatSheet: 'Repeat Sheet',
           nextPlan: 'Next Sheet',
+          firstSheet: 'Next Sheet (S-1)',
           openStudy: 'Open Study Mode',
         },
     definitionModal: promptIsEs
       ? {
           headerTitle: 'Definición',
           langEsLabel: 'Español',
-          langEnLabel: 'English',
-          peekEnglish: 'Ver en inglés',
-          backToSpanish: 'Volver a español',
-          listenDefinition: 'Escuchar definición',
+          langEnLabel: 'Inglés',
+          peekNative: direction === 'es-en' ? 'Ver en español' : 'Ver en inglés',
+          backToTarget: direction === 'es-en' ? 'Volver a inglés' : 'Volver a español',
+          listenDefinitionEs: 'Escuchar definición',
+          listenDefinitionEn: 'Escuchar en inglés',
           close: menuIsEs ? 'Cerrar' : 'Close',
         }
       : {
           headerTitle: 'Definition',
           langEsLabel: 'Spanish',
           langEnLabel: 'English',
-          peekEnglish: 'Peek English',
-          backToSpanish: 'Show Spanish',
-          listenDefinition: 'Listen to Spanish definition',
-          close: 'Close',
+          peekNative:
+            direction === 'es-en'
+              ? menuIsEs
+                ? 'Ver en español'
+                : 'Peek Spanish'
+              : 'Peek English',
+          backToTarget:
+            direction === 'es-en'
+              ? menuIsEs
+                ? 'Volver a inglés'
+                : 'Show English'
+              : 'Show Spanish',
+          listenDefinitionEs: 'Listen (ES)',
+          listenDefinitionEn: 'Listen to definition',
+          close: menuIsEs ? 'Cerrar' : 'Close',
         },
     flashcardModal: promptIsEs
       ? {
           listen: 'Escuchar',
+          listenEn: 'Escuchar EN',
+          listenEs: 'Escuchar ES',
           definition: 'Definición',
           deleteBtn: menuIsEs ? 'Eliminar' : 'Delete',
           priorityReview: (c) =>
             `Repaso prioritario · ${c} ${c === 1 ? 'fallo previo' : 'fallos previos'}`,
+          spanishEquivalents: menuIsEs ? 'Equivalentes en español' : 'Spanish Equivalents',
           alsoOnSite: 'En obra también:',
           alternative: 'Alternativa:',
           techNote: menuIsEs ? 'Nota técnica' : 'Field Note',
@@ -319,16 +364,19 @@ export function getUiCopy(proficiency: ProficiencyLevel): UiCopy {
         }
       : {
           listen: 'Listen',
+          listenEn: 'Listen EN',
+          listenEs: 'Listen ES',
           definition: 'Definition',
-          deleteBtn: 'Delete',
+          deleteBtn: menuIsEs ? 'Eliminar' : 'Delete',
           priorityReview: (c) =>
             `Priority review · ${c} previous ${c === 1 ? 'miss' : 'misses'}`,
-          alsoOnSite: 'Also heard on site:',
-          alternative: 'Alternative:',
-          techNote: 'Field Note',
-          prev: 'Prev',
-          next: 'Next',
-          close: 'Close',
+          spanishEquivalents: menuIsEs ? 'Equivalentes en español' : 'Spanish Equivalents',
+          alsoOnSite: menuIsEs ? 'En obra también:' : 'Also heard on site:',
+          alternative: menuIsEs ? 'Alternativa:' : 'Alternative:',
+          techNote: menuIsEs ? 'Nota técnica' : 'Field Note',
+          prev: menuIsEs ? 'Anterior' : 'Prev',
+          next: menuIsEs ? 'Siguiente' : 'Next',
+          close: menuIsEs ? 'Cerrar' : 'Close',
         },
   };
 }

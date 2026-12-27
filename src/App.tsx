@@ -19,12 +19,15 @@ import {
 } from 'lucide-react';
 import {
   BLUEPRINT_LEVELS,
-  formatCallout,
+  getDefaultDefinitionLang,
   getLevelById,
+  getReferenceTerm,
+  getTargetTerm,
   REGION_META,
   type BlueprintHotspot,
   type DefinitionLang,
   type GameMode,
+  type LearningDirection,
   type LevelId,
   type ProficiencyLevel,
   type RegionCode,
@@ -32,6 +35,7 @@ import {
 import { BlueprintCanvas, type CanvasFeedback } from './components/BlueprintCanvas';
 import { CustomPlanCanvas } from './components/CustomPlanCanvas';
 import { DefinitionModal } from './components/DefinitionModal';
+import { DirectionOnboardingModal } from './components/DirectionOnboardingModal';
 import { FlashcardModal } from './components/FlashcardModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
@@ -47,13 +51,16 @@ import {
 } from './utils/customPlansDb';
 import { getUiCopy } from './utils/i18n';
 import { playCompleteSound, playCorrectSound, playTapSound, playWrongSound } from './utils/sound';
-import { speakSpanish, stopSpeaking } from './utils/speech';
+import { speakEnglish, speakSpanish, stopSpeaking } from './utils/speech';
 import {
   buildPrioritizedQueue,
+  hasStoredLearningDirection,
+  loadLearningDirection,
   loadProgress,
   pickWeightedNextHotspot,
   recordHit,
   recordMiss,
+  saveLearningDirection,
   saveProgress,
   scoreKey,
   updateHighScore,
@@ -77,6 +84,10 @@ function streakMultiplier(streak: number): number {
 }
 
 export default function App() {
+  const [direction, setDirection] = useState<LearningDirection>(() => loadLearningDirection());
+  const [showDirectionOnboarding, setShowDirectionOnboarding] = useState<boolean>(
+    () => !hasStoredLearningDirection()
+  );
   const [progress, setProgress] = useState<PersistedProgress>(() => loadProgress());
   const [activeSource, setActiveSource] = useState<ActiveSource>({
     kind: 'builtin',
@@ -96,7 +107,7 @@ export default function App() {
   const definitionLang = progress.definitionLang;
   const proficiency = progress.proficiency;
   const audioEnabled = progress.voiceEnabled;
-  const copy = useMemo(() => getUiCopy(proficiency), [proficiency]);
+  const copy = useMemo(() => getUiCopy(proficiency, direction), [proficiency, direction]);
 
   useEffect(() => {
     let active = true;
@@ -195,6 +206,8 @@ export default function App() {
   const timersRef = useRef<number[]>([]);
   const progressRef = useRef(progress);
   progressRef.current = progress;
+  const directionRef = useRef(direction);
+  directionRef.current = direction;
 
   const clearFeedbackTimers = useCallback(() => {
     timersRef.current.forEach((id) => window.clearTimeout(id));
@@ -207,10 +220,30 @@ export default function App() {
     return id;
   }, []);
 
-  const speakIfEnabled = useCallback((text: string, overrideRegion?: RegionCode) => {
-    if (!progressRef.current.voiceEnabled) return;
-    speakSpanish(text, overrideRegion ?? progressRef.current.region);
-  }, []);
+  const speakTargetIfEnabled = useCallback(
+    (item: Pick<ActiveVocabItem, 'variants' | 'english'>, overrideRegion?: RegionCode) => {
+      if (!progressRef.current.voiceEnabled) return;
+      if (directionRef.current === 'es-en') {
+        speakEnglish(item.english);
+      } else {
+        const reg = overrideRegion ?? progressRef.current.region;
+        speakSpanish(item.variants[reg].spoken, reg);
+      }
+    },
+    []
+  );
+
+  const speakTargetManual = useCallback(
+    (item: Pick<ActiveVocabItem, 'variants' | 'english'>) => {
+      if (directionRef.current === 'es-en') {
+        speakEnglish(item.english);
+      } else {
+        const reg = progressRef.current.region;
+        speakSpanish(item.variants[reg].spoken, reg);
+      }
+    },
+    []
+  );
 
   const activeTarget: ActiveVocabItem | null =
     mode === 'identificar'
@@ -280,7 +313,7 @@ export default function App() {
         setQueueIndex(0);
         setAimedId(null);
         if (autoSpeak && nextQueue[0]) {
-          speakIfEnabled(nextQueue[0].variants[progressRef.current.region].spoken);
+          speakTargetIfEnabled(nextQueue[0]);
         }
       } else if (nextMode === 'rapido') {
         const first = pickWeightedNextHotspot(items, currentMissed);
@@ -290,7 +323,7 @@ export default function App() {
         setAimedId(items[0]?.id ?? null);
       }
     },
-    [clearFeedbackTimers, speakIfEnabled]
+    [clearFeedbackTimers, speakTargetIfEnabled]
   );
 
   useEffect(() => {
@@ -325,7 +358,8 @@ export default function App() {
       flashcardItemId !== null ||
       definitionItemId !== null ||
       showUploadModal ||
-      showSettingsModal
+      showSettingsModal ||
+      showDirectionOnboarding
     ) {
       return;
     }
@@ -348,6 +382,7 @@ export default function App() {
     definitionItemId,
     showUploadModal,
     showSettingsModal,
+    showDirectionOnboarding,
   ]);
 
   // Finish Rápido sprint when timer reaches 0
@@ -436,9 +471,35 @@ export default function App() {
     });
   }, []);
 
+  const handleChangeDirection = useCallback((nextDirection: LearningDirection) => {
+    stopSpeaking();
+    saveLearningDirection(nextDirection);
+    directionRef.current = nextDirection;
+    setDirection(nextDirection);
+    setBannerStatus(null);
+    setProgress((prev) => {
+      const nextDefLang = getDefaultDefinitionLang(nextDirection, prev.proficiency);
+      if (prev.definitionLang === nextDefLang) return prev;
+      const updated: PersistedProgress = {
+        ...prev,
+        definitionLang: nextDefLang,
+      };
+      saveProgress(updated);
+      return updated;
+    });
+  }, []);
+
+  const handleSelectOnboardingDirection = useCallback(
+    (nextDirection: LearningDirection) => {
+      handleChangeDirection(nextDirection);
+      setShowDirectionOnboarding(false);
+    },
+    [handleChangeDirection]
+  );
+
   const handleChangeProficiency = useCallback((nextProficiency: ProficiencyLevel) => {
     setProgress((prev) => {
-      const nextDefLang: DefinitionLang = nextProficiency === 'beginner' ? 'en' : 'es';
+      const nextDefLang = getDefaultDefinitionLang(directionRef.current, nextProficiency);
       const updated: PersistedProgress = {
         ...prev,
         proficiency: nextProficiency,
@@ -467,7 +528,7 @@ export default function App() {
     const first = pickWeightedNextHotspot(builtInLevel.hotspots, progressRef.current.missedTerms);
     setRapidoTarget(first);
     setRapidoRunning(true);
-    speakIfEnabled(first.variants[region].spoken);
+    speakTargetIfEnabled(first);
   };
 
   // STEP 1 (Preview / Aim): Highlight cleanly in Teal without submitting
@@ -476,7 +537,7 @@ export default function App() {
       if (mode === 'estudio') {
         setAimedId(item.id);
         if (progressRef.current.sfxEnabled) playTapSound();
-        speakIfEnabled(item.variants[progressRef.current.region].spoken);
+        speakTargetIfEnabled(item);
         return;
       }
 
@@ -486,7 +547,7 @@ export default function App() {
       setAimedId(item.id);
       if (progressRef.current.sfxEnabled) playTapSound();
     },
-    [mode, roundEnded, rapidoRunning, speakIfEnabled]
+    [mode, roundEnded, rapidoRunning, speakTargetIfEnabled]
   );
 
   // STEP 2 (Confirm / Lock In): 600ms hold OR tapping Confirm
@@ -496,7 +557,7 @@ export default function App() {
         setAimedId(item.id);
         setFlashcardItemId(item.id);
         if (progressRef.current.sfxEnabled) playTapSound();
-        speakIfEnabled(item.variants[progressRef.current.region].spoken);
+        speakTargetIfEnabled(item);
         return;
       }
 
@@ -533,7 +594,11 @@ export default function App() {
         });
         setBannerStatus({
           kind: 'correct',
-          text: `${copy.prompt.correctPrefix} · +${pts} pts · ${activeTarget.english}`,
+          text: `${copy.prompt.correctPrefix} · +${pts} pts · ${getReferenceTerm(
+            activeTarget,
+            direction,
+            region
+          )}`,
         });
 
         if (progressRef.current.sfxEnabled) playCorrectSound(nextStreak);
@@ -555,7 +620,7 @@ export default function App() {
               setLastCorrectId(null);
               setCanvasFeedback(null);
               setQueueIndex(nextIdx);
-              speakIfEnabled(nextTerm.variants[progressRef.current.region].spoken);
+              speakTargetIfEnabled(nextTerm);
             }, 620);
           }
         } else if (mode === 'rapido') {
@@ -568,7 +633,7 @@ export default function App() {
             setLastCorrectId(null);
             setCanvasFeedback(null);
             setRapidoTarget(nextTerm);
-            speakIfEnabled(nextTerm.variants[progressRef.current.region].spoken);
+            speakTargetIfEnabled(nextTerm);
           }, 420);
         }
       } else {
@@ -587,8 +652,8 @@ export default function App() {
         setFlashTargetId(activeTarget.id);
         if (progressRef.current.sfxEnabled) playWrongSound();
 
-        const tappedLabel = formatCallout(item, region);
-        const targetLabel = formatCallout(activeTarget, region);
+        const tappedLabel = getTargetTerm(item, direction, region);
+        const targetLabel = getTargetTerm(activeTarget, direction, region);
 
         if (mode === 'rapido') {
           setTimeLeft((t) => Math.max(0, t - 2));
@@ -652,12 +717,13 @@ export default function App() {
       queueIndex,
       queue,
       activeItems,
+      direction,
       region,
       lives,
       copy,
       scheduleTimeout,
       finishRound,
-      speakIfEnabled,
+      speakTargetIfEnabled,
     ]
   );
 
@@ -679,9 +745,9 @@ export default function App() {
         setFlashcardItemId(nextItem.id);
       }
       if (progressRef.current.sfxEnabled) playTapSound();
-      speakIfEnabled(nextItem.variants[progressRef.current.region].spoken);
+      speakTargetIfEnabled(nextItem);
     },
-    [activeItems, studyIndex, speakIfEnabled]
+    [activeItems, studyIndex, speakTargetIfEnabled]
   );
 
   const currentHighScore =
@@ -704,10 +770,41 @@ export default function App() {
     activeSource.kind === 'builtin'
       ? BLUEPRINT_LEVELS.findIndex((l) => l.id === activeSource.levelId)
       : -1;
-  const hasNextLevel =
-    !isCustomActive &&
-    currentBuiltInIdx >= 0 &&
-    currentBuiltInIdx < BLUEPRINT_LEVELS.length - 1;
+  const playableCustomPlans = useMemo(
+    () => customPlans.filter((p) => p.callouts.length > 0),
+    [customPlans]
+  );
+  const currentCustomIdx =
+    activeSource.kind === 'custom'
+      ? playableCustomPlans.findIndex((p) => p.id === activeSource.planId)
+      : -1;
+
+  const isLastSheet = isCustomActive
+    ? currentCustomIdx < 0 || currentCustomIdx >= playableCustomPlans.length - 1
+    : currentBuiltInIdx >= BLUEPRINT_LEVELS.length - 1 && playableCustomPlans.length === 0;
+
+  const handleAdvanceToNextSheet = () => {
+    if (!isCustomActive) {
+      if (currentBuiltInIdx >= 0 && currentBuiltInIdx < BLUEPRINT_LEVELS.length - 1) {
+        const next = BLUEPRINT_LEVELS[currentBuiltInIdx + 1].id;
+        setActiveSource({ kind: 'builtin', levelId: next });
+        resetRoundWithItems(getLevelById(next).hotspots, mode, mode === 'identificar');
+        return;
+      }
+      if (playableCustomPlans.length > 0) {
+        handleSelectCustomPlan(playableCustomPlans[0], 'identificar');
+        return;
+      }
+    } else if (currentCustomIdx >= 0 && currentCustomIdx < playableCustomPlans.length - 1) {
+      handleSelectCustomPlan(playableCustomPlans[currentCustomIdx + 1], 'identificar');
+      return;
+    }
+
+    // Finished the last available sheet: cycle cleanly back to the first sheet (S-1)
+    const first = BLUEPRINT_LEVELS[0];
+    setActiveSource({ kind: 'builtin', levelId: first.id });
+    resetRoundWithItems(first.hotspots, mode, mode === 'identificar');
+  };
 
   const isPrioritizedReview =
     activeTarget !== null && (progress.missedTerms[activeTarget.id]?.misses ?? 0) > 0;
@@ -1160,6 +1257,7 @@ export default function App() {
           <CustomPlanCanvas
             plan={activeCustomPlan}
             mode={customModeSafe}
+            direction={direction}
             region={region}
             foundIds={foundIds}
             aimedId={aimedId}
@@ -1201,6 +1299,7 @@ export default function App() {
         <BlueprintCanvas
           level={builtInLevel}
           mode={mode}
+          direction={direction}
           region={region}
           foundIds={foundIds}
           aimedId={aimedId}
@@ -1231,8 +1330,8 @@ export default function App() {
                 <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
                   <button
                     type="button"
-                    onClick={() => speakSpanish(aimedItem.variants[region].spoken, region)}
-                    aria-label={`${copy.prompt.listen} ${formatCallout(aimedItem, region)}`}
+                    onClick={() => speakTargetManual(aimedItem)}
+                    aria-label={`${copy.prompt.listen} ${getTargetTerm(aimedItem, direction, region)}`}
                     className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
                   >
                     <Volume2 className="w-5 h-5" aria-hidden="true" />
@@ -1240,10 +1339,10 @@ export default function App() {
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
                       <p className="font-mono-tech text-sm sm:text-lg font-bold text-[#0f172a] truncate">
-                        {formatCallout(aimedItem, region)}
+                        {getTargetTerm(aimedItem, direction, region)}
                       </p>
                       <span className="hidden md:inline text-xs font-medium text-[#0d9488] truncate">
-                        {aimedItem.english}
+                        {getReferenceTerm(aimedItem, direction, region)}
                       </span>
                     </div>
                     <p className="text-[11px] sm:text-xs text-[#64748b] truncate">
@@ -1337,7 +1436,9 @@ export default function App() {
               <div className="flex items-center gap-2 text-xs text-[#64748b]">
                 <span>{isCustomActive ? copy.prompt.findCustom : copy.prompt.findOnPlan}</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-medium text-[#334155]">{REGION_META[region].shortLabel}</span>
+                <span className="font-medium text-[#334155]">
+                  {direction === 'es-en' ? 'EN (US)' : REGION_META[region].shortLabel}
+                </span>
                 {isPrioritizedReview && (
                   <>
                     <span aria-hidden="true">·</span>
@@ -1348,10 +1449,10 @@ export default function App() {
                 )}
               </div>
 
-              {/* Target Construction Term (ALWAYS in Spanish) */}
+              {/* Target Construction Term (Spanish in EN->ES, English in ES->EN) */}
               {activeTarget && (
                 <p className="mt-0.5 font-mono-tech text-base sm:text-2xl font-bold text-[#0f172a] tracking-tight truncate">
-                  {formatCallout(activeTarget, region)}
+                  {getTargetTerm(activeTarget, direction, region)}
                 </p>
               )}
 
@@ -1412,7 +1513,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDefinitionItemId(activeTarget.id)}
-                  aria-label={`${copy.prompt.definition}: ${formatCallout(activeTarget, region)}`}
+                  aria-label={`${copy.prompt.definition}: ${getTargetTerm(activeTarget, direction, region)}`}
                   className="min-h-[46px] px-2.5 sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0"
                 >
                   <BookText className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
@@ -1423,8 +1524,8 @@ export default function App() {
               {activeTarget && (
                 <button
                   type="button"
-                  onClick={() => speakSpanish(activeTarget.variants[region].spoken, region)}
-                  aria-label={`${copy.prompt.listen}: ${formatCallout(activeTarget, region)}`}
+                  onClick={() => speakTargetManual(activeTarget)}
+                  aria-label={`${copy.prompt.listen}: ${getTargetTerm(activeTarget, direction, region)}`}
                   className="min-h-[46px] min-w-[46px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
                 >
                   <Volume2 className="w-5 h-5" aria-hidden="true" />
@@ -1444,12 +1545,14 @@ export default function App() {
       {definitionItem && (
         <DefinitionModal
           hotspot={definitionItem}
+          direction={direction}
           region={region}
           definitionLang={definitionLang}
           proficiency={proficiency}
-          showEnglishTitle={mode === 'estudio'}
+          showTranslationTitle={mode === 'estudio'}
           onChangeDefinitionLang={handleChangeDefinitionLang}
-          onSpeak={(text, r) => speakSpanish(text, r ?? region)}
+          onSpeakSpanish={(text, r) => speakSpanish(text, r ?? region)}
+          onSpeakEnglish={(text) => speakEnglish(text)}
           onClose={() => setDefinitionItemId(null)}
         />
       )}
@@ -1460,13 +1563,15 @@ export default function App() {
           hotspot={isCustomActive ? undefined : (flashcardItem as BlueprintHotspot)}
           customPlan={isCustomActive && activeCustomPlan ? activeCustomPlan : undefined}
           customCallout={isCustomActive ? (flashcardItem as CustomPlanCallout) : undefined}
+          direction={direction}
           region={region}
           definitionLang={definitionLang}
           proficiency={proficiency}
           missedCount={missedCountsMap[flashcardItem.id] ?? 0}
           allowDeckNavigation={mode === 'estudio'}
           onChangeDefinitionLang={handleChangeDefinitionLang}
-          onSpeak={(text, r) => speakSpanish(text, r ?? region)}
+          onSpeakSpanish={(text, r) => speakSpanish(text, r ?? region)}
+          onSpeakEnglish={(text) => speakEnglish(text)}
           onDeleteCallout={
             isCustomActive && mode === 'estudio' ? handleDeleteCustomCallout : undefined
           }
@@ -1481,6 +1586,7 @@ export default function App() {
           sheetNumber={activeSheetNumber}
           sheetTitle={activeSheetTitle}
           mode={mode}
+          direction={direction}
           region={region}
           proficiency={proficiency}
           score={score}
@@ -1491,23 +1597,14 @@ export default function App() {
           bestStreak={bestStreak}
           outOfLives={lives <= 0}
           missedInRound={missedInRoundList}
-          hasNextLevel={hasNextLevel}
-          onSpeak={(text) => speakSpanish(text, region)}
+          isLastSheet={isLastSheet}
+          onSpeakItem={(item) => speakTargetManual(item)}
           onRestart={() =>
             mode === 'rapido' && !isCustomActive
               ? handleStartRapido()
               : resetRoundWithItems(activeItems, mode, true)
           }
-          onNextLevel={() => {
-            if (!hasNextLevel) return;
-            const next = BLUEPRINT_LEVELS[currentBuiltInIdx + 1].id;
-            setActiveSource({ kind: 'builtin', levelId: next });
-            resetRoundWithItems(getLevelById(next).hotspots, mode, mode === 'identificar');
-          }}
-          onSwitchToStudy={() => {
-            setMode('estudio');
-            resetRoundWithItems(activeItems, 'estudio', false);
-          }}
+          onNextLevel={handleAdvanceToNextSheet}
         />
       )}
 
@@ -1522,15 +1619,21 @@ export default function App() {
 
       {showSettingsModal && (
         <SettingsModal
+          direction={direction}
           proficiency={proficiency}
           region={region}
           definitionLang={definitionLang}
+          onChangeDirection={handleChangeDirection}
           onChangeProficiency={handleChangeProficiency}
           onChangeRegion={handleSelectRegion}
           onChangeDefinitionLang={handleChangeDefinitionLang}
           onKeyChanged={(ready) => setHasApiKey(ready)}
           onClose={() => setShowSettingsModal(false)}
         />
+      )}
+
+      {showDirectionOnboarding && (
+        <DirectionOnboardingModal onSelect={handleSelectOnboardingDirection} />
       )}
     </div>
   );

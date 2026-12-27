@@ -1,11 +1,42 @@
 import type {
   DefinitionLang,
   GameMode,
+  LearningDirection,
   ProficiencyLevel,
   RegionCode,
 } from '../data/blueprints';
 
 const STORAGE_KEY = 'planovivo_progress_v1';
+const DIRECTION_STORAGE_KEY = 'planovivo_direction';
+
+export function hasStoredLearningDirection(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(DIRECTION_STORAGE_KEY);
+    return raw === 'en-es' || raw === 'es-en';
+  } catch {
+    return true;
+  }
+}
+
+export function loadLearningDirection(): LearningDirection {
+  if (typeof window === 'undefined') return 'en-es';
+  try {
+    const raw = window.localStorage.getItem(DIRECTION_STORAGE_KEY);
+    return raw === 'es-en' ? 'es-en' : 'en-es';
+  } catch {
+    return 'en-es';
+  }
+}
+
+export function saveLearningDirection(direction: LearningDirection): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(DIRECTION_STORAGE_KEY, direction);
+  } catch {
+    // Ignore quota errors in private browsing modes
+  }
+}
 
 export interface MissedTermRecord {
   misses: number;

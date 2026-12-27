@@ -2,7 +2,10 @@ import React from 'react';
 import { ArrowRight, HeartCrack, RotateCcw, Trophy, Volume2 } from 'lucide-react';
 import {
   formatCallout,
+  getReferenceTerm,
+  getTargetTerm,
   type GameMode,
+  type LearningDirection,
   type ProficiencyLevel,
   type RegionCode,
   type TermVariant,
@@ -19,6 +22,7 @@ interface RoundSummaryModalProps {
   sheetNumber: string;
   sheetTitle: string;
   mode: Exclude<GameMode, 'estudio'>;
+  direction: LearningDirection;
   region: RegionCode;
   proficiency: ProficiencyLevel;
   score: number;
@@ -29,17 +33,17 @@ interface RoundSummaryModalProps {
   bestStreak: number;
   outOfLives: boolean;
   missedInRound: SummaryVocabItem[];
-  hasNextLevel: boolean;
-  onSpeak: (text: string) => void;
+  isLastSheet: boolean;
+  onSpeakItem: (item: SummaryVocabItem) => void;
   onRestart: () => void;
   onNextLevel: () => void;
-  onSwitchToStudy: () => void;
 }
 
 export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   sheetNumber,
   sheetTitle,
   mode,
+  direction,
   region,
   proficiency,
   score,
@@ -50,13 +54,12 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
   bestStreak,
   outOfLives,
   missedInRound,
-  hasNextLevel,
-  onSpeak,
+  isLastSheet,
+  onSpeakItem,
   onRestart,
   onNextLevel,
-  onSwitchToStudy,
 }) => {
-  const copy = getUiCopy(proficiency);
+  const copy = getUiCopy(proficiency, direction);
   const accuracy = totalAttempts > 0 ? Math.round((correctCount / totalAttempts) * 100) : 0;
 
   const headline = outOfLives
@@ -64,6 +67,9 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
     : mode === 'rapido'
       ? copy.summary.timeUp
       : copy.summary.planComplete;
+
+  const primaryNextLabel = isLastSheet ? copy.summary.firstSheet : copy.summary.nextPlan;
+  const secondaryRepeatLabel = outOfLives ? copy.summary.playAgain : copy.summary.repeatSheet;
 
   return (
     <div
@@ -127,15 +133,15 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 <li key={h.id}>
                   <button
                     type="button"
-                    onClick={() => onSpeak(h.variants[region].spoken)}
+                    onClick={() => onSpeakItem(h)}
                     className="w-full min-h-[44px] py-2 px-1 flex items-center justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded"
                   >
                     <div className="min-w-0">
                       <p className="font-mono-tech text-sm font-bold text-[#0f172a] truncate">
-                        {formatCallout(h, region)}
+                        {getTargetTerm(h, direction, region)}
                       </p>
                       <p className="text-xs text-[#64748b] truncate">
-                        {h.english} · Formal: {formatCallout(h, 'formal')}
+                        {getReferenceTerm(h, direction, region)} · Formal: {formatCallout(h, 'formal')}
                       </p>
                     </div>
                     <Volume2 className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
@@ -148,34 +154,25 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
           <p className="mt-4 text-sm font-medium text-[#16a34a]">{copy.summary.cleanRound}</p>
         )}
 
-        {/* Primary Actions */}
-        <div className="mt-5 flex flex-col sm:flex-row gap-2.5">
+        {/* Actions: Primary Teal "Next Sheet" (top on mobile, right on desktop) + Secondary neutral "Repeat Sheet" */}
+        <div className="mt-5 flex flex-col sm:flex-row-reverse gap-2.5">
+          <button
+            type="button"
+            onClick={onNextLevel}
+            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0f766e] active:scale-[0.98] transition whitespace-nowrap shadow-xs"
+          >
+            <span>{primaryNextLabel}</span>
+            <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          </button>
+
           <button
             type="button"
             onClick={onRestart}
-            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0f766e] active:scale-[0.98] transition whitespace-nowrap"
+            className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-4 py-2.5 text-sm font-medium text-[#334155] hover:bg-[#f8fafc] hover:border-[#94a3b8] hover:text-[#0f172a] active:scale-[0.98] transition whitespace-nowrap"
           >
             <RotateCcw className="w-4 h-4" aria-hidden="true" />
-            <span>{copy.summary.playAgain}</span>
+            <span>{secondaryRepeatLabel}</span>
           </button>
-          {hasNextLevel ? (
-            <button
-              type="button"
-              onClick={onNextLevel}
-              className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-4 py-2.5 text-sm font-semibold text-[#0f172a] hover:border-[#0d9488] hover:text-[#0d9488] active:scale-[0.98] transition whitespace-nowrap"
-            >
-              <span>{copy.summary.nextPlan}</span>
-              <ArrowRight className="w-4 h-4" aria-hidden="true" />
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onSwitchToStudy}
-              className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-4 py-2.5 text-sm font-semibold text-[#0f172a] hover:border-[#0d9488] hover:text-[#0d9488] active:scale-[0.98] transition whitespace-nowrap"
-            >
-              <span>{copy.summary.openStudy}</span>
-            </button>
-          )}
         </div>
       </div>
     </div>

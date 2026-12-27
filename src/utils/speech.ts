@@ -20,8 +20,10 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
   });
 }
 
-function pickVoice(region: RegionCode): { voice: SpeechSynthesisVoice | null; lang: string } {
-  const preferredLangs = REGION_META[region].speechLangs;
+function pickVoiceForLangs(
+  preferredLangs: string[],
+  fallbackLang: string
+): { voice: SpeechSynthesisVoice | null; lang: string } {
   const voices = loadVoices();
 
   for (const lang of preferredLangs) {
@@ -35,7 +37,7 @@ function pickVoice(region: RegionCode): { voice: SpeechSynthesisVoice | null; la
     if (partial) return { voice: partial, lang: partial.lang };
   }
 
-  return { voice: null, lang: preferredLangs[0] || 'es-MX' };
+  return { voice: null, lang: preferredLangs[0] || fallbackLang };
 }
 
 export function isSpeechSupported(): boolean {
@@ -51,12 +53,17 @@ export function stopSpeaking(): void {
   }
 }
 
-export function speakSpanish(text: string, region: RegionCode, rate = 0.96): void {
+function speakWithLangs(
+  text: string,
+  preferredLangs: string[],
+  fallbackLang: string,
+  rate = 0.96
+): void {
   if (!isSpeechSupported() || !text.trim()) return;
   try {
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
-    const { voice, lang } = pickVoice(region);
+    const { voice, lang } = pickVoiceForLangs(preferredLangs, fallbackLang);
     if (voice) {
       utterance.voice = voice;
     }
@@ -67,4 +74,12 @@ export function speakSpanish(text: string, region: RegionCode, rate = 0.96): voi
   } catch {
     // Graceful no-op when browser blocks speech before user interaction
   }
+}
+
+export function speakSpanish(text: string, region: RegionCode, rate = 0.96): void {
+  speakWithLangs(text, REGION_META[region].speechLangs, 'es-MX', rate);
+}
+
+export function speakEnglish(text: string, rate = 0.96): void {
+  speakWithLangs(text, ['en-US', 'en-CA', 'en-GB', 'en'], 'en-US', rate);
 }

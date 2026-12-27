@@ -1,6 +1,7 @@
 export type RegionCode = 'obra' | 'formal' | 'espana';
 export type DefinitionLang = 'es' | 'en';
 export type ProficiencyLevel = 'beginner' | 'intermediate' | 'advanced';
+export type LearningDirection = 'en-es' | 'es-en';
 export type GameMode = 'identificar' | 'rapido' | 'estudio';
 export type LevelId =
   | 'estructura-techo'
@@ -120,6 +121,32 @@ export function getDefinition(
   lang: DefinitionLang
 ): string {
   return lang === 'en' ? item.definitionEn : item.definitionEs;
+}
+
+export function getTargetTerm(
+  item: { variants: Record<RegionCode, TermVariant>; english: string },
+  direction: LearningDirection,
+  region: RegionCode
+): string {
+  return direction === 'es-en' ? item.english : formatCallout(item, region);
+}
+
+export function getReferenceTerm(
+  item: { variants: Record<RegionCode, TermVariant>; english: string },
+  direction: LearningDirection,
+  region: RegionCode
+): string {
+  return direction === 'es-en' ? formatCallout(item, region) : item.english;
+}
+
+export function getDefaultDefinitionLang(
+  direction: LearningDirection,
+  proficiency: ProficiencyLevel
+): DefinitionLang {
+  if (direction === 'es-en') {
+    return proficiency === 'beginner' ? 'es' : 'en';
+  }
+  return proficiency === 'beginner' ? 'en' : 'es';
 }
 
 export const BLUEPRINT_LEVELS: BlueprintLevel[] = [

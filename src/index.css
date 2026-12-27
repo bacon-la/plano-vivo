@@ -33,6 +33,14 @@
   background-size: 64px 64px, 64px 64px, 16px 16px, 16px 16px;
 }
 
+.cad-grid-strip {
+  background-color: #f8fafc;
+  background-image:
+    linear-gradient(to right, rgba(2, 132, 199, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(2, 132, 199, 0.12) 1px, transparent 1px);
+  background-size: 12px 8px;
+}
+
 @keyframes amberFlash {
   0%, 100% {
     opacity: 1;

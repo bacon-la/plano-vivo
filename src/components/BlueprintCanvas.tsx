@@ -2,9 +2,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Maximize2, Minus, Plus } from 'lucide-react';
 import {
   formatCallout,
+  getTargetTerm,
   type BlueprintHotspot,
   type BlueprintLevel,
   type GameMode,
+  type LearningDirection,
   type RegionCode,
 } from '../data/blueprints';
 
@@ -20,6 +22,7 @@ export interface CanvasFeedback {
 interface BlueprintCanvasProps {
   level: BlueprintLevel;
   mode: GameMode;
+  direction: LearningDirection;
   region: RegionCode;
   foundIds: Set<string>;
   aimedId: string | null;
@@ -54,6 +57,7 @@ interface TransformState {
 export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
   level,
   mode,
+  direction,
   region,
   foundIds,
   aimedId,
@@ -401,10 +405,20 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
       onPointerLeave={handleContainerPointerUpOrCancel}
       onWheel={handleWheel}
       style={{ touchAction: 'none' }}
-      className={`relative flex-1 min-h-0 w-full cad-paper-bg overflow-hidden flex items-center justify-center p-1.5 sm:p-3 lg:p-4 select-none ${
+      className={`relative flex-1 min-h-0 w-full bg-white md:cad-paper-bg overflow-hidden flex items-center justify-center px-0 py-0 mx-0 border-x-0 rounded-none md:p-3 lg:p-4 select-none ${
         isZoomed ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
     >
+      {/* Slim Top & Bottom Blueprint Grid Accent Strips (Mobile Full-Bleed Only) */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-2 cad-grid-strip border-b border-[#cbd5e1]/80 z-[1] md:hidden"
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-2 cad-grid-strip border-t border-[#cbd5e1]/80 z-[1] md:hidden"
+      />
+
       {/* Zoomable & Pannable CAD Sheet Stage */}
       <div
         className="w-full h-full flex items-center justify-center will-change-transform"
@@ -418,7 +432,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
           preserveAspectRatio="xMidYMid meet"
           role="img"
           aria-label={`${level.title} — ${level.subtitle}`}
-          className="w-full h-full max-w-6xl select-none drop-shadow-[0_1px_4px_rgba(15,23,42,0.06)]"
+          className="w-full h-full md:max-w-6xl select-none shadow-none md:drop-shadow-[0_1px_4px_rgba(15,23,42,0.06)]"
         >
           <defs>
             <pattern id={`cad-grid-${level.id}`} width="40" height="40" patternUnits="userSpaceOnUse">
@@ -441,32 +455,42 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
             </filter>
           </defs>
 
-          {/* Architectural Drawing Sheet Border */}
+          {/* Mobile Full-Bleed Pure White Drafting Surface (Zero Side Borders) */}
           <rect
-            x="10"
-            y="10"
-            width={vw - 20}
-            height={vh - 20}
+            x="0"
+            y="0"
+            width={vw}
+            height={vh}
             fill="#ffffff"
-            stroke="#0f172a"
-            strokeWidth="2"
-          />
-          <rect
-            x="16"
-            y="16"
-            width={vw - 32}
-            height={vh - 32}
-            fill={`url(#cad-grid-${level.id})`}
-            stroke="#cbd5e1"
-            strokeWidth="1"
+            className="md:hidden"
           />
 
-          {/* Corner Registration Marks */}
-          <g stroke="#0f172a" strokeWidth="1.5" fill="none">
-            <path d="M 24 38 V 24 H 38" />
-            <path d={`M ${vw - 38} 24 H ${vw - 24} V 38`} />
-            <path d={`M 24 ${vh - 38} V ${vh - 24} H 38`} />
-            <path d={`M ${vw - 38} ${vh - 24} H ${vw - 24} V ${vh - 38}`} />
+          {/* Desktop Architectural Drawing Sheet Border & Corner Marks */}
+          <g className="hidden md:block">
+            <rect
+              x="10"
+              y="10"
+              width={vw - 20}
+              height={vh - 20}
+              fill="#ffffff"
+              stroke="#0f172a"
+              strokeWidth="2"
+            />
+            <rect
+              x="16"
+              y="16"
+              width={vw - 32}
+              height={vh - 32}
+              fill={`url(#cad-grid-${level.id})`}
+              stroke="#cbd5e1"
+              strokeWidth="1"
+            />
+            <g stroke="#0f172a" strokeWidth="1.5" fill="none">
+              <path d="M 24 38 V 24 H 38" />
+              <path d={`M ${vw - 38} 24 H ${vw - 24} V 38`} />
+              <path d={`M 24 ${vh - 38} V ${vh - 24} H 38`} />
+              <path d={`M ${vw - 38} ${vh - 24} H ${vw - 24} V ${vh - 38}`} />
+            </g>
           </g>
 
           {/* Sheet Title-Block Callout */}
@@ -686,7 +710,9 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                   tabIndex={disabled ? -1 : 0}
                   aria-label={
                     mode === 'estudio'
-                      ? `${formatCallout(hotspot, region)} (${hotspot.english})`
+                      ? `${getTargetTerm(hotspot, direction, region)} (${
+                          direction === 'es-en' ? formatCallout(hotspot, region) : hotspot.english
+                        })`
                       : `${pointWord} ${hotspot.code}`
                   }
                   onPointerDown={(e) => handleHotspotPointerDown(e, hotspot)}
@@ -850,7 +876,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
             (() => {
               const label =
                 mode === 'estudio'
-                  ? formatCallout(aimedHotspot, region)
+                  ? getTargetTerm(aimedHotspot, direction, region)
                   : `${pointWord} ${aimedHotspot.code}`;
               const estWidth = Math.max(88, label.length * 7.8 + 24) * uiScale;
               const tagH = 26 * uiScale;
@@ -932,7 +958,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
         onPointerDown={(e) => e.stopPropagation()}
         onWheel={(e) => e.stopPropagation()}
         aria-label="Controles de zoom del plano"
-        className="absolute bottom-2.5 right-2.5 sm:bottom-4 sm:right-4 z-10 flex items-center gap-0.5 rounded-md border border-[#cbd5e1] bg-white/95 p-1 shadow-md backdrop-blur-xs"
+        className="absolute bottom-3.5 right-2.5 md:bottom-4 md:right-4 z-10 flex items-center gap-0.5 rounded-md border border-[#cbd5e1] bg-white/95 p-1 shadow-md backdrop-blur-xs"
       >
         <button
           type="button"
