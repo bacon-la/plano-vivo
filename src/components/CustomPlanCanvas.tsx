@@ -506,9 +506,11 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                   tabIndex={disabled ? -1 : 0}
                   aria-label={
                     mode === 'estudio' || isFound
-                      ? `${getTargetTerm(callout, direction, region)} (${
-                          direction === 'es-en' ? formatCallout(callout, region) : callout.english
-                        })`
+                      ? direction === 'bilingual'
+                        ? getTargetTerm(callout, direction, region)
+                        : `${getTargetTerm(callout, direction, region)} (${
+                            direction === 'es-en' ? formatCallout(callout, region) : callout.english
+                          })`
                       : `${labelWord} ${callout.code}`
                   }
                   onPointerDown={(e) => handleCalloutPointerDown(e, callout)}
@@ -601,9 +603,10 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                   {isFound && (
                     <g className="pointer-events-none">
                       {(() => {
-                        const spanish = formatCallout(callout, region);
+                        const revealed = getTargetTerm(callout, direction, region);
+                        const maxLen = direction === 'bilingual' ? 32 : 26;
                         const shortLabel =
-                          spanish.length > 26 ? `${spanish.slice(0, 25)}…` : spanish;
+                          revealed.length > maxLen ? `${revealed.slice(0, maxLen - 1)}…` : revealed;
                         const pillW = Math.max(66, shortLabel.length * 6.4 + 14) * uiScale;
                         const pillH = 18 * uiScale;
                         const pillY = r.y > 24 * uiScale ? r.y - pillH - 2 * uiScale : r.y + r.h + 2 * uiScale;

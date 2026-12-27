@@ -141,7 +141,9 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                         {getTargetTerm(h, direction, region)}
                       </p>
                       <p className="text-xs text-[#64748b] truncate">
-                        {getReferenceTerm(h, direction, region)} · Formal: {formatCallout(h, 'formal')}
+                        {direction === 'bilingual'
+                          ? `Formal: ${formatCallout(h, 'formal')}`
+                          : `${getReferenceTerm(h, direction, region)} · Formal: ${formatCallout(h, 'formal')}`}
                       </p>
                     </div>
                     <Volume2 className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />

@@ -12,7 +12,7 @@ import {
 } from '../data/blueprints';
 import type { CustomPlanCallout, CustomPlanDeck } from '../utils/customPlansDb';
 import { getUiCopy } from '../utils/i18n';
-import { stopSpeaking } from '../utils/speech';
+import { speakBilingualPair, stopSpeaking } from '../utils/speech';
 
 interface FlashcardModalProps {
   /** Built-in SVG sheet mode */
@@ -219,6 +219,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
 }) => {
   const activeItem = customCallout ?? hotspot;
   const [definitionExpanded, setDefinitionExpanded] = useState(true);
+  const [bilingualDefView, setBilingualDefView] = useState<'both' | 'en' | 'es'>('both');
   const definitionSectionRef = useRef<HTMLDivElement | null>(null);
   const onSpeakSpanishRef = useRef(onSpeakSpanish);
   onSpeakSpanishRef.current = onSpeakSpanish;
@@ -227,6 +228,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
 
   const copy = getUiCopy(proficiency, direction);
   const isEsToEn = direction === 'es-en';
+  const isBilingual = direction === 'bilingual';
   const targetLang: DefinitionLang = isEsToEn ? 'en' : 'es';
 
   const handleClose = useCallback(() => {
@@ -269,13 +271,24 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
   }, []);
 
   const activeItemId = activeItem?.id ?? null;
+  const activeEnglish = activeItem?.english ?? '';
+  const activeSpokenEs = activeItem?.variants[region]?.spoken ?? '';
   const activeDefEs = activeItem?.definitionEs ?? '';
   const activeDefEn = activeItem?.definitionEn ?? '';
 
-  // Target-language auto-read: speak on open, card flip, or switch to target-language definition
+  // Auto-read effect:
+  // - In BILINGUAL mode: speak English term, pause briefly, then speak Spanish term on open/flip
+  // - In EN->ES / ES->EN: speak displayed definition only when in the target language
   useEffect(() => {
     stopSpeaking();
-    if (!activeItemId || !definitionExpanded || !autoReadEnabled) return;
+    if (!activeItemId || !autoReadEnabled) return;
+
+    if (direction === 'bilingual') {
+      speakBilingualPair(activeEnglish, activeSpokenEs, region);
+      return;
+    }
+
+    if (!definitionExpanded) return;
     if (definitionLang !== targetLang) return;
 
     if (direction === 'es-en') {
@@ -285,6 +298,8 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
     }
   }, [
     activeItemId,
+    activeEnglish,
+    activeSpokenEs,
     activeDefEs,
     activeDefEn,
     definitionExpanded,
@@ -483,183 +498,372 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
 
         {/* Scrollable Unclipped Flashcard Body */}
         <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5 space-y-5">
-          {/* Primary Term (Leads with English in ES->EN, Spanish in EN->ES) + Dual Audio Controls */}
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <h2
-                id="flashcard-term-title"
-                className="font-mono-tech text-2xl sm:text-3xl font-bold text-[#0f172a] leading-tight"
-              >
-                {primaryHeadline}
-              </h2>
-              <p className="text-base font-medium text-[#0d9488] leading-snug">
-                {secondarySubtitle}
-              </p>
-              {missedCount > 0 && (
-                <p className="text-xs font-mono-tech font-bold text-[#d97706] pt-0.5">
-                  {copy.flashcardModal.priorityReview(missedCount)}
-                </p>
-              )}
-            </div>
+          {isBilingual ? (
+            <>
+              {/* BILINGUAL APPRENTICE: Equal-Weight Side-by-Side EN & ES (Obra + Formal) */}
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  {/* English Card */}
+                  <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-3.5 flex flex-col justify-between gap-2.5">
+                    <div className="space-y-1">
+                      <p className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
+                        English (US)
+                      </p>
+                      <h2
+                        id="flashcard-term-title"
+                        className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] leading-snug"
+                      >
+                        {activeItem.english}
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSpeakEnglish(activeItem.english)}
+                      aria-label={`Listen EN: ${activeItem.english}`}
+                      className="self-start min-h-[36px] px-3 inline-flex items-center gap-1.5 rounded-md bg-white border border-[#99f6e4] text-[#0f766e] hover:bg-[#f0fdfa] active:scale-[0.97] transition"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="font-mono-tech text-xs font-bold">EN</span>
+                    </button>
+                  </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {isEsToEn ? (
-                <>
-                  {/* Primary EN (en-US) audio button */}
+                  {/* Spanish Card (Obra MX/US + Formal) */}
+                  <div className="rounded-md border border-[#99f6e4] bg-[#f0fdfa]/60 p-3.5 flex flex-col justify-between gap-2.5">
+                    <div className="space-y-1">
+                      <p className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#0f766e]">
+                        Español · Obra (MX/US)
+                      </p>
+                      <p className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] leading-snug">
+                        {obraText}
+                      </p>
+                      <p className="text-xs text-[#475569] leading-snug">
+                        <span className="font-semibold text-[#334155]">Formal:</span>{' '}
+                        <span className="font-mono-tech">{formalText}</span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onSpeakSpanish(activeItem.variants.obra.spoken, 'obra')}
+                      aria-label={`Listen ES: ${obraText}`}
+                      className="self-start min-h-[36px] px-3 inline-flex items-center gap-1.5 rounded-md bg-white border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1]/60 active:scale-[0.97] transition"
+                    >
+                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span className="font-mono-tech text-xs font-bold">ES</span>
+                    </button>
+                  </div>
+                </div>
+
+                {missedCount > 0 && (
+                  <p className="text-xs font-mono-tech font-bold text-[#d97706]">
+                    {copy.flashcardModal.priorityReview(missedCount)}
+                  </p>
+                )}
+
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => onSpeakEnglish(activeItem.english)}
-                    aria-label={`${copy.flashcardModal.listenEn}: ${activeItem.english}`}
-                    className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                    onClick={() =>
+                      speakBilingualPair(
+                        activeItem.english,
+                        activeItem.variants[region].spoken,
+                        region
+                      )
+                    }
+                    className="min-h-[38px] px-3 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.97] transition"
                   >
-                    <Volume2 className="w-4 h-4" aria-hidden="true" />
-                    <span className="text-xs font-semibold whitespace-nowrap">
-                      {copy.flashcardModal.listenEn}
-                    </span>
+                    <Volume2 className="w-3.5 h-3.5 text-[#0d9488]" aria-hidden="true" />
+                    <span>Play EN → ES</span>
                   </button>
 
-                  {/* Secondary ES (es-MX / region) audio button */}
-                  <button
-                    type="button"
-                    onClick={() => onSpeakSpanish(activeItem.variants[region].spoken, region)}
-                    aria-label={`${copy.flashcardModal.listenEs}: ${spanishCallout}`}
-                    className="min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a] active:scale-[0.97] transition shrink-0"
-                  >
-                    <Volume2 className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
-                    <span className="text-xs font-semibold whitespace-nowrap">
-                      {copy.flashcardModal.listenEs}
-                    </span>
-                  </button>
-                </>
-              ) : (
-                <>
-                  {/* Primary ES audio button */}
-                  <button
-                    type="button"
-                    onClick={() => onSpeakSpanish(activeItem.variants[region].spoken, region)}
-                    aria-label={`${copy.flashcardModal.listenEs}: ${spanishCallout}`}
-                    className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
-                  >
-                    <Volume2 className="w-4 h-4" aria-hidden="true" />
-                    <span className="text-xs font-semibold whitespace-nowrap">
-                      {copy.flashcardModal.listenEs}
-                    </span>
-                  </button>
-
-                  {/* Secondary EN audio button */}
-                  <button
-                    type="button"
-                    onClick={() => onSpeakEnglish(activeItem.english)}
-                    aria-label={`${copy.flashcardModal.listenEn}: ${activeItem.english}`}
-                    className="min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a] active:scale-[0.97] transition shrink-0"
-                  >
-                    <Volume2 className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
-                    <span className="text-xs font-semibold whitespace-nowrap">
-                      {copy.flashcardModal.listenEn}
-                    </span>
-                  </button>
-                </>
-              )}
-
-              <button
-                type="button"
-                onClick={handleToggleDefinition}
-                aria-expanded={definitionExpanded}
-                className={`min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md border text-xs font-semibold transition shrink-0 ${
-                  definitionExpanded
-                    ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f766e]'
-                    : 'border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a]'
-                }`}
-              >
-                <BookText className="w-4 h-4" aria-hidden="true" />
-                <span>
-                  {copy.flashcardModal.definition} ({definitionLang.toUpperCase()})
-                </span>
-              </button>
-
-              {/* Manual Delete Bad Bounding Box Button (Custom Plans in Study Mode) */}
-              {isCustom && onDeleteCallout && customCallout && (
-                <button
-                  type="button"
-                  onClick={() => onDeleteCallout(customCallout.id)}
-                  aria-label="Delete this callout"
-                  title="Delete bad mask"
-                  className="min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] hover:bg-[#fef2f2] active:scale-[0.97] transition shrink-0 ml-auto"
-                >
-                  <Trash2 className="w-4 h-4" aria-hidden="true" />
-                  <span className="text-xs font-semibold whitespace-nowrap">
-                    {copy.flashcardModal.deleteBtn}
-                  </span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Dedicated Unclipped Definition Card */}
-          {definitionExpanded && (
-            <div
-              ref={definitionSectionRef}
-              className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-2.5"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
-                  {copy.definitionModal.headerTitle} ·{' '}
-                  {definitionLang === 'es'
-                    ? copy.definitionModal.langEsLabel
-                    : copy.definitionModal.langEnLabel}
-                </span>
-                <div
-                  role="group"
-                  aria-label="Definition language"
-                  className="flex items-center rounded bg-white p-0.5 border border-[#cbd5e1]"
-                >
-                  <button
-                    type="button"
-                    onClick={() => onChangeDefinitionLang('es')}
-                    className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
-                      definitionLang === 'es'
-                        ? 'bg-[#0d9488] text-white'
-                        : 'text-[#64748b] hover:text-[#0f172a]'
-                    }`}
-                  >
-                    ES
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChangeDefinitionLang('en')}
-                    className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
-                      definitionLang === 'en'
-                        ? 'bg-[#0f172a] text-white'
-                        : 'text-[#64748b] hover:text-[#0f172a]'
-                    }`}
-                  >
-                    EN
-                  </button>
+                  {/* Manual Delete Bad Bounding Box Button (Custom Plans in Study Mode) */}
+                  {isCustom && onDeleteCallout && customCallout && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteCallout(customCallout.id)}
+                      aria-label="Delete this callout"
+                      title="Delete bad mask"
+                      className="min-h-[38px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] hover:bg-[#fef2f2] active:scale-[0.97] transition shrink-0 ml-auto"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      <span className="text-xs font-semibold whitespace-nowrap">
+                        {copy.flashcardModal.deleteBtn}
+                      </span>
+                    </button>
+                  )}
                 </div>
               </div>
-              <div className="flex items-start gap-2.5">
-                <p className="flex-1 text-sm sm:text-base text-[#1e293b] leading-relaxed">
-                  {activeDefinition}
-                </p>
-                <button
-                  type="button"
-                  onClick={handleReplayDefinition}
-                  aria-label={
-                    definitionLang === 'es'
-                      ? copy.definitionModal.listenDefinitionEs
-                      : copy.definitionModal.listenDefinitionEn
-                  }
-                  title={
-                    definitionLang === 'es'
-                      ? copy.definitionModal.listenDefinitionEs
-                      : copy.definitionModal.listenDefinitionEn
-                  }
-                  className="min-h-[36px] min-w-[36px] mt-0.5 flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
-                >
-                  <Volume2 className="w-4 h-4" aria-hidden="true" />
-                </button>
+
+              {/* Plain-Language "What it does / Para qué sirve" Box */}
+              <div
+                ref={definitionSectionRef}
+                className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-3"
+              >
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                    What it does · Para qué sirve
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="Explanation language"
+                    className="flex items-center rounded bg-white p-0.5 border border-[#cbd5e1]"
+                  >
+                    {(
+                      [
+                        { id: 'both', label: 'EN+ES' },
+                        { id: 'en', label: 'EN' },
+                        { id: 'es', label: 'ES' },
+                      ] as const
+                    ).map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setBilingualDefView(opt.id)}
+                        className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                          bilingualDefView === opt.id
+                            ? 'bg-[#0d9488] text-white'
+                            : 'text-[#64748b] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="space-y-2.5">
+                  {(bilingualDefView === 'both' || bilingualDefView === 'en') && (
+                    <div className="flex items-start gap-2.5">
+                      <span className="mt-1 font-mono-tech text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0f172a] text-white shrink-0">
+                        EN
+                      </span>
+                      <p className="flex-1 text-sm sm:text-[15px] text-[#1e293b] leading-relaxed">
+                        {activeItem.definitionEn}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopSpeaking();
+                          onSpeakEnglish(activeItem.definitionEn);
+                        }}
+                        aria-label="Listen to English explanation"
+                        title="Listen EN"
+                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
+                  {(bilingualDefView === 'both' || bilingualDefView === 'es') && (
+                    <div
+                      className={`flex items-start gap-2.5 ${
+                        bilingualDefView === 'both' ? 'pt-2.5 border-t border-[#e2e8f0]' : ''
+                      }`}
+                    >
+                      <span className="mt-1 font-mono-tech text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0d9488] text-white shrink-0">
+                        ES
+                      </span>
+                      <p className="flex-1 text-sm sm:text-[15px] text-[#1e293b] leading-relaxed">
+                        {activeItem.definitionEs}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          stopSpeaking();
+                          onSpeakSpanish(activeItem.definitionEs, region);
+                        }}
+                        aria-label="Escuchar explicación en español"
+                        title="Listen ES"
+                        className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+            </>
+          ) : (
+            <>
+              {/* Primary Term (Leads with English in ES->EN, Spanish in EN->ES) + Dual Audio Controls */}
+              <div className="space-y-3">
+                <div className="space-y-1">
+                  <h2
+                    id="flashcard-term-title"
+                    className="font-mono-tech text-2xl sm:text-3xl font-bold text-[#0f172a] leading-tight"
+                  >
+                    {primaryHeadline}
+                  </h2>
+                  <p className="text-base font-medium text-[#0d9488] leading-snug">
+                    {secondarySubtitle}
+                  </p>
+                  {missedCount > 0 && (
+                    <p className="text-xs font-mono-tech font-bold text-[#d97706] pt-0.5">
+                      {copy.flashcardModal.priorityReview(missedCount)}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {isEsToEn ? (
+                    <>
+                      {/* Primary EN (en-US) audio button */}
+                      <button
+                        type="button"
+                        onClick={() => onSpeakEnglish(activeItem.english)}
+                        aria-label={`${copy.flashcardModal.listenEn}: ${activeItem.english}`}
+                        className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                      >
+                        <Volume2 className="w-4 h-4" aria-hidden="true" />
+                        <span className="text-xs font-semibold whitespace-nowrap">
+                          {copy.flashcardModal.listenEn}
+                        </span>
+                      </button>
+
+                      {/* Secondary ES (es-MX / region) audio button */}
+                      <button
+                        type="button"
+                        onClick={() => onSpeakSpanish(activeItem.variants[region].spoken, region)}
+                        aria-label={`${copy.flashcardModal.listenEs}: ${spanishCallout}`}
+                        className="min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a] active:scale-[0.97] transition shrink-0"
+                      >
+                        <Volume2 className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
+                        <span className="text-xs font-semibold whitespace-nowrap">
+                          {copy.flashcardModal.listenEs}
+                        </span>
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {/* Primary ES audio button */}
+                      <button
+                        type="button"
+                        onClick={() => onSpeakSpanish(activeItem.variants[region].spoken, region)}
+                        aria-label={`${copy.flashcardModal.listenEs}: ${spanishCallout}`}
+                        className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                      >
+                        <Volume2 className="w-4 h-4" aria-hidden="true" />
+                        <span className="text-xs font-semibold whitespace-nowrap">
+                          {copy.flashcardModal.listenEs}
+                        </span>
+                      </button>
+
+                      {/* Secondary EN audio button */}
+                      <button
+                        type="button"
+                        onClick={() => onSpeakEnglish(activeItem.english)}
+                        aria-label={`${copy.flashcardModal.listenEn}: ${activeItem.english}`}
+                        className="min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a] active:scale-[0.97] transition shrink-0"
+                      >
+                        <Volume2 className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
+                        <span className="text-xs font-semibold whitespace-nowrap">
+                          {copy.flashcardModal.listenEn}
+                        </span>
+                      </button>
+                    </>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleToggleDefinition}
+                    aria-expanded={definitionExpanded}
+                    className={`min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md border text-xs font-semibold transition shrink-0 ${
+                      definitionExpanded
+                        ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f766e]'
+                        : 'border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a]'
+                    }`}
+                  >
+                    <BookText className="w-4 h-4" aria-hidden="true" />
+                    <span>
+                      {copy.flashcardModal.definition} ({definitionLang.toUpperCase()})
+                    </span>
+                  </button>
+
+                  {/* Manual Delete Bad Bounding Box Button (Custom Plans in Study Mode) */}
+                  {isCustom && onDeleteCallout && customCallout && (
+                    <button
+                      type="button"
+                      onClick={() => onDeleteCallout(customCallout.id)}
+                      aria-label="Delete this callout"
+                      title="Delete bad mask"
+                      className="min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] hover:bg-[#fef2f2] active:scale-[0.97] transition shrink-0 ml-auto"
+                    >
+                      <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      <span className="text-xs font-semibold whitespace-nowrap">
+                        {copy.flashcardModal.deleteBtn}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {/* Dedicated Unclipped Definition Card */}
+              {definitionExpanded && (
+                <div
+                  ref={definitionSectionRef}
+                  className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-2.5"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                      {copy.definitionModal.headerTitle} ·{' '}
+                      {definitionLang === 'es'
+                        ? copy.definitionModal.langEsLabel
+                        : copy.definitionModal.langEnLabel}
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="Definition language"
+                      className="flex items-center rounded bg-white p-0.5 border border-[#cbd5e1]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => onChangeDefinitionLang('es')}
+                        className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                          definitionLang === 'es'
+                            ? 'bg-[#0d9488] text-white'
+                            : 'text-[#64748b] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        ES
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onChangeDefinitionLang('en')}
+                        className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                          definitionLang === 'en'
+                            ? 'bg-[#0f172a] text-white'
+                            : 'text-[#64748b] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        EN
+                      </button>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5">
+                    <p className="flex-1 text-sm sm:text-base text-[#1e293b] leading-relaxed">
+                      {activeDefinition}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleReplayDefinition}
+                      aria-label={
+                        definitionLang === 'es'
+                          ? copy.definitionModal.listenDefinitionEs
+                          : copy.definitionModal.listenDefinitionEn
+                      }
+                      title={
+                        definitionLang === 'es'
+                          ? copy.definitionModal.listenDefinitionEs
+                          : copy.definitionModal.listenDefinitionEn
+                      }
+                      className="min-h-[36px] min-w-[36px] mt-0.5 flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                    >
+                      <Volume2 className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
           )}
 
           {/* Spanish Regional Equivalents Breakdown */}

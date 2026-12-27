@@ -106,6 +106,30 @@ export const DirectionOnboardingModal: React.FC<DirectionOnboardingModalProps> =
                 aria-hidden="true"
               />
             </button>
+
+            <button
+              type="button"
+              onClick={() => onSelect('bilingual')}
+              className="group w-full text-left rounded-md border-2 border-[#cbd5e1] bg-white hover:border-[#0d9488] hover:bg-[#f0fdfa]/60 px-4 py-3.5 flex items-center justify-between gap-3 active:scale-[0.99] transition"
+            >
+              <div className="space-y-0.5 min-w-0">
+                <div className="flex items-center gap-2">
+                  <span className="font-mono-tech text-xs font-bold px-2 py-0.5 rounded bg-[#0f766e] text-white">
+                    BILINGUAL
+                  </span>
+                  <span className="text-sm sm:text-base font-bold text-[#0f172a]">
+                    Bilingual Apprentice
+                  </span>
+                </div>
+                <p className="text-xs text-[#475569]">
+                  Learn trade terms in both EN &amp; ES — for bilingual apprentices learning technical names
+                </p>
+              </div>
+              <ArrowRight
+                className="w-5 h-5 text-[#475569] group-hover:text-[#0d9488] shrink-0 transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </button>
           </div>
         </div>
       </div>

@@ -28,6 +28,7 @@ interface DefinitionModalProps {
   proficiency: ProficiencyLevel;
   autoReadEnabled: boolean;
   showTranslationTitle?: boolean;
+  hideTerms?: boolean;
   onChangeDefinitionLang: (lang: DefinitionLang) => void;
   onSpeakSpanish: (text: string, targetRegion?: RegionCode) => void;
   onSpeakEnglish: (text: string) => void;
@@ -42,6 +43,7 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
   proficiency,
   autoReadEnabled,
   showTranslationTitle = false,
+  hideTerms = false,
   onChangeDefinitionLang,
   onSpeakSpanish,
   onSpeakEnglish,
@@ -84,23 +86,27 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
 
   const copy = getUiCopy(proficiency, direction);
   const isEsToEn = direction === 'es-en';
+  const isBilingual = direction === 'bilingual';
   const targetLang: DefinitionLang = isEsToEn ? 'en' : 'es';
   const nativeLang: DefinitionLang = isEsToEn ? 'es' : 'en';
 
-  const effectiveLang: DefinitionLang = peekingNative ? nativeLang : definitionLang;
+  const effectiveLang: DefinitionLang =
+    isBilingual || !peekingNative ? definitionLang : nativeLang;
   const spanishCallout = formatCallout(hotspot, region);
   const primaryHeadline = isEsToEn ? hotspot.english : spanishCallout;
   const secondaryTranslation = isEsToEn ? spanishCallout : hotspot.english;
   const shouldShowSecondary = showTranslationTitle || effectiveLang === nativeLang;
   const definitionText = getDefinition(hotspot, effectiveLang);
 
-  // Target-language auto-read: speak only when displayed definition is in the language being learned
+  // Auto-read:
+  // - In BILINGUAL mode: speak the active definition cleanly in its language (en-US or es-MX/region)
+  // - In EN->ES / ES->EN: speak only when displayed definition is in the target language being learned
   useEffect(() => {
     stopSpeaking();
     if (!autoReadEnabled) return;
-    if (effectiveLang !== targetLang) return;
+    if (!isBilingual && effectiveLang !== targetLang) return;
 
-    if (direction === 'es-en') {
+    if (effectiveLang === 'en') {
       onSpeakEnglishRef.current(hotspot.definitionEn);
     } else {
       onSpeakSpanishRef.current(hotspot.definitionEs, region);
@@ -110,7 +116,7 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
     hotspot.definitionEn,
     effectiveLang,
     targetLang,
-    direction,
+    isBilingual,
     region,
     autoReadEnabled,
   ]);
@@ -198,37 +204,89 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
 
         {/* Scrollable Unclipped Body */}
         <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-4">
-          <div className="flex items-start justify-between gap-3">
-            <div className="space-y-1">
-              <p className="text-xs text-[#64748b]">
-                {isEsToEn ? 'English (US)' : REGION_META[region].label}
-              </p>
-              <h2
-                id="definition-card-title"
-                className="font-mono-tech text-xl sm:text-2xl font-bold text-[#0f172a] leading-snug"
-              >
-                {primaryHeadline}
-              </h2>
-              {shouldShowSecondary && (
-                <p className="text-sm font-medium text-[#0d9488] leading-snug">
-                  {secondaryTranslation}
+          {isBilingual ? (
+            hideTerms ? (
+              <div className="space-y-1">
+                <p className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#0d9488]">
+                  Test Mode · By Function
                 </p>
-              )}
-            </div>
+                <h2
+                  id="definition-card-title"
+                  className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] leading-snug"
+                >
+                  What it does · Para qué sirve
+                </h2>
+              </div>
+            ) : (
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1 min-w-0">
+                  <p className="text-xs text-[#64748b]">
+                    English (US) &amp; {REGION_META[region].label}
+                  </p>
+                  <h2
+                    id="definition-card-title"
+                    className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] leading-snug"
+                  >
+                    <span>{hotspot.english}</span>
+                    <span className="text-[#0d9488] mx-1.5">/</span>
+                    <span>{spanishCallout}</span>
+                  </h2>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => onSpeakEnglish(hotspot.english)}
+                    aria-label={`Listen EN: ${hotspot.english}`}
+                    className="min-h-[38px] px-2.5 inline-flex items-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="font-mono-tech text-[11px] font-bold">EN</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSpeakSpanish(hotspot.variants[region].spoken, region)}
+                    aria-label={`Listen ES: ${spanishCallout}`}
+                    className="min-h-[38px] px-2.5 inline-flex items-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
+                  >
+                    <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span className="font-mono-tech text-[11px] font-bold">ES</span>
+                  </button>
+                </div>
+              </div>
+            )
+          ) : (
+            <div className="flex items-start justify-between gap-3">
+              <div className="space-y-1">
+                <p className="text-xs text-[#64748b]">
+                  {isEsToEn ? 'English (US)' : REGION_META[region].label}
+                </p>
+                <h2
+                  id="definition-card-title"
+                  className="font-mono-tech text-xl sm:text-2xl font-bold text-[#0f172a] leading-snug"
+                >
+                  {primaryHeadline}
+                </h2>
+                {shouldShowSecondary && (
+                  <p className="text-sm font-medium text-[#0d9488] leading-snug">
+                    {secondaryTranslation}
+                  </p>
+                )}
+              </div>
 
-            <button
-              type="button"
-              onClick={() =>
-                isEsToEn
-                  ? onSpeakEnglish(hotspot.english)
-                  : onSpeakSpanish(hotspot.variants[region].spoken, region)
-              }
-              aria-label={`${copy.prompt.listen} ${primaryHeadline}`}
-              className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
-            >
-              <Volume2 className="w-5 h-5" aria-hidden="true" />
-            </button>
-          </div>
+              <button
+                type="button"
+                onClick={() =>
+                  isEsToEn
+                    ? onSpeakEnglish(hotspot.english)
+                    : onSpeakSpanish(hotspot.variants[region].spoken, region)
+                }
+                aria-label={`${copy.prompt.listen} ${primaryHeadline}`}
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+              >
+                <Volume2 className="w-5 h-5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
 
           <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-3">
             <div className="flex items-start gap-2.5">
@@ -255,7 +313,7 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
             </div>
 
             {/* One-tap Native Language Peek when definition defaults to target language */}
-            {definitionLang === targetLang && (
+            {!isBilingual && definitionLang === targetLang && (
               <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"

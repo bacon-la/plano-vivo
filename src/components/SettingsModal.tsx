@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   REGION_META,
+  type BilingualQuizStyle,
   type DefinitionLang,
   type LearningDirection,
   type ProficiencyLevel,
@@ -30,11 +31,13 @@ import { getUiCopy } from '../utils/i18n';
 interface SettingsModalProps {
   direction: LearningDirection;
   proficiency: ProficiencyLevel;
+  bilingualQuizStyle: BilingualQuizStyle;
   region: RegionCode;
   definitionLang: DefinitionLang;
   autoReadDefinitions: boolean;
   onChangeDirection: (direction: LearningDirection) => void;
   onChangeProficiency: (level: ProficiencyLevel) => void;
+  onChangeBilingualQuizStyle: (style: BilingualQuizStyle) => void;
   onChangeRegion: (region: RegionCode) => void;
   onChangeDefinitionLang: (lang: DefinitionLang) => void;
   onChangeAutoReadDefinitions: (enabled: boolean) => void;
@@ -101,11 +104,13 @@ const PROFICIENCY_OPTIONS_ES_EN: ProficiencyOptionMeta[] = [
 export const SettingsModal: React.FC<SettingsModalProps> = ({
   direction,
   proficiency,
+  bilingualQuizStyle,
   region,
   definitionLang,
   autoReadDefinitions,
   onChangeDirection,
   onChangeProficiency,
+  onChangeBilingualQuizStyle,
   onChangeRegion,
   onChangeDefinitionLang,
   onChangeAutoReadDefinitions,
@@ -278,59 +283,153 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   Para hispanohablantes
                 </p>
               </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={direction === 'bilingual'}
+                onClick={() => onChangeDirection('bilingual')}
+                className={`col-span-2 min-h-[54px] rounded-md px-3 py-2 text-left transition ${
+                  direction === 'bilingual'
+                    ? 'bg-[#0d9488] text-white shadow-xs'
+                    : 'bg-white text-[#334155] border border-transparent hover:border-[#cbd5e1]'
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="font-mono-tech text-xs font-bold tracking-tight">
+                      BILINGUAL
+                    </span>
+                    <span
+                      className={`text-xs font-semibold truncate ${
+                        direction === 'bilingual' ? 'text-white' : 'text-[#0f172a]'
+                      }`}
+                    >
+                      Bilingual Apprentice
+                    </span>
+                  </div>
+                  {direction === 'bilingual' && (
+                    <Check className="w-3.5 h-3.5 text-white shrink-0" aria-hidden="true" />
+                  )}
+                </div>
+                <p
+                  className={`mt-0.5 text-[11px] leading-tight ${
+                    direction === 'bilingual' ? 'text-white/85' : 'text-[#64748b]'
+                  }`}
+                >
+                  Learn trade terms in both EN &amp; ES
+                </p>
+              </button>
             </div>
           </section>
 
-          {/* 1. PROFICIENCY LEVEL (MIRRORED BY DIRECTION) */}
-          <section className="space-y-2 pt-3 border-t border-[#e2e8f0]">
-            <div className="flex items-center gap-2">
-              <GraduationCap className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
-              <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
-                {direction === 'es-en'
-                  ? isEsMenu
-                    ? 'Nivel de Inglés'
-                    : 'English Proficiency'
-                  : isEsMenu
-                    ? 'Nivel de Español'
-                    : 'Spanish Proficiency'}
-              </h3>
-            </div>
-            <div
-              className="grid grid-cols-1 gap-1.5"
-              role="radiogroup"
-              aria-label={direction === 'es-en' ? 'English Proficiency' : 'Spanish Proficiency'}
-            >
-              {proficiencyOptions.map((opt) => {
-                const active = proficiency === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    role="radio"
-                    aria-checked={active}
-                    onClick={() => onChangeProficiency(opt.id)}
-                    className={`w-full text-left rounded-md border px-3 py-2.5 transition ${
-                      active
-                        ? 'border-[#0d9488] bg-[#f0fdfa] ring-1 ring-[#0d9488]/30'
-                        : 'border-[#cbd5e1] bg-white hover:border-[#94a3b8]'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
-                        {isEsMenu ? opt.labelEs : opt.labelEn}
-                      </span>
-                      {active && (
-                        <Check className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
-                      )}
-                    </div>
-                    <p className="mt-0.5 text-xs text-[#475569] leading-snug">
-                      {isEsMenu ? opt.descEs : opt.descEn}
-                    </p>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
+          {/* 1. BILINGUAL QUIZ STYLE (IN BILINGUAL) OR PROFICIENCY LEVEL (IN EN->ES / ES->EN) */}
+          {direction === 'bilingual' ? (
+            <section className="space-y-2 pt-3 border-t border-[#e2e8f0]">
+              <div className="flex items-center gap-2">
+                <GraduationCap className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
+                <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                  Bilingual Apprentice Quiz Style
+                </h3>
+              </div>
+              <div
+                className="grid grid-cols-1 gap-1.5"
+                role="radiogroup"
+                aria-label="Bilingual Apprentice Quiz Style"
+              >
+                {(
+                  [
+                    {
+                      id: 'learn',
+                      label: 'Learn Mode (Default)',
+                      desc: 'Shows both EN / ES trade names + plain-language function clue so you connect both terms to the drawing.',
+                    },
+                    {
+                      id: 'function-test',
+                      label: 'Test Mode (By Function)',
+                      desc: 'Hides technical names and shows only the plain-language description until you confirm the part, then reveals both EN & ES terms.',
+                    },
+                  ] as const
+                ).map((opt) => {
+                  const active = bilingualQuizStyle === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => onChangeBilingualQuizStyle(opt.id)}
+                      className={`w-full text-left rounded-md border px-3 py-2.5 transition ${
+                        active
+                          ? 'border-[#0d9488] bg-[#f0fdfa] ring-1 ring-[#0d9488]/30'
+                          : 'border-[#cbd5e1] bg-white hover:border-[#94a3b8]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                          {opt.label}
+                        </span>
+                        {active && (
+                          <Check className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#475569] leading-snug">{opt.desc}</p>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ) : (
+            <section className="space-y-2 pt-3 border-t border-[#e2e8f0]">
+              <div className="flex items-center gap-2">
+                <GraduationCap className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
+                <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                  {direction === 'es-en'
+                    ? isEsMenu
+                      ? 'Nivel de Inglés'
+                      : 'English Proficiency'
+                    : isEsMenu
+                      ? 'Nivel de Español'
+                      : 'Spanish Proficiency'}
+                </h3>
+              </div>
+              <div
+                className="grid grid-cols-1 gap-1.5"
+                role="radiogroup"
+                aria-label={direction === 'es-en' ? 'English Proficiency' : 'Spanish Proficiency'}
+              >
+                {proficiencyOptions.map((opt) => {
+                  const active = proficiency === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={active}
+                      onClick={() => onChangeProficiency(opt.id)}
+                      className={`w-full text-left rounded-md border px-3 py-2.5 transition ${
+                        active
+                          ? 'border-[#0d9488] bg-[#f0fdfa] ring-1 ring-[#0d9488]/30'
+                          : 'border-[#cbd5e1] bg-white hover:border-[#94a3b8]'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                          {isEsMenu ? opt.labelEs : opt.labelEn}
+                        </span>
+                        {active && (
+                          <Check className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
+                        )}
+                      </div>
+                      <p className="mt-0.5 text-xs text-[#475569] leading-snug">
+                        {isEsMenu ? opt.descEs : opt.descEn}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
           {/* 2. REGIONAL VARIANT + DEFINITION LANGUAGE */}
           <section className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#e2e8f0]">
@@ -410,9 +509,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 })}
               </div>
               <p className="text-[11px] text-[#64748b] leading-snug">
-                {isEsMenu
-                  ? 'Se ajusta automáticamente al cambiar tu nivel, o puedes elegirlo aquí.'
-                  : 'Auto-adjusts with your proficiency level, or override anytime here.'}
+                {direction === 'bilingual'
+                  ? 'Chooses the language for the plain-language function clue (toggle anytime in the quiz bar).'
+                  : isEsMenu
+                    ? 'Se ajusta automáticamente al cambiar tu nivel, o puedes elegirlo aquí.'
+                    : 'Auto-adjusts with your proficiency level, or override anytime here.'}
               </p>
             </div>
           </section>
@@ -427,13 +528,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     {isEsMenu ? 'Leer definiciones automáticamente' : 'Auto-read definitions'}
                   </p>
                   <p className="mt-0.5 text-[11px] text-[#475569] leading-snug">
-                    {isEsMenu
-                      ? direction === 'es-en'
-                        ? 'Lee en voz alta (en-US) cuando la definición está en inglés.'
-                        : 'Lee en voz alta (es-MX) cuando la definición está en español.'
-                      : direction === 'es-en'
-                        ? 'Automatically reads definitions aloud (en-US) when shown in English.'
-                        : 'Automatically reads definitions aloud (es-MX) when shown in Spanish.'}
+                    {direction === 'bilingual'
+                      ? 'Automatically speaks EN then ES trade terms (or the active function clue) without overlap.'
+                      : isEsMenu
+                        ? direction === 'es-en'
+                          ? 'Lee en voz alta (en-US) cuando la definición está en inglés.'
+                          : 'Lee en voz alta (es-MX) cuando la definición está en español.'
+                        : direction === 'es-en'
+                          ? 'Automatically reads definitions aloud (en-US) when shown in English.'
+                          : 'Automatically reads definitions aloud (es-MX) when shown in Spanish.'}
                   </p>
                 </div>
               </div>

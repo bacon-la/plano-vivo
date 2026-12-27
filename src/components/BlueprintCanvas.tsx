@@ -710,9 +710,11 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                   tabIndex={disabled ? -1 : 0}
                   aria-label={
                     mode === 'estudio'
-                      ? `${getTargetTerm(hotspot, direction, region)} (${
-                          direction === 'es-en' ? formatCallout(hotspot, region) : hotspot.english
-                        })`
+                      ? direction === 'bilingual'
+                        ? getTargetTerm(hotspot, direction, region)
+                        : `${getTargetTerm(hotspot, direction, region)} (${
+                            direction === 'es-en' ? formatCallout(hotspot, region) : hotspot.english
+                          })`
                       : `${pointWord} ${hotspot.code}`
                   }
                   onPointerDown={(e) => handleHotspotPointerDown(e, hotspot)}

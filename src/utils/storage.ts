@@ -1,4 +1,5 @@
 import type {
+  BilingualQuizStyle,
   DefinitionLang,
   GameMode,
   LearningDirection,
@@ -9,11 +10,19 @@ import type {
 const STORAGE_KEY = 'planovivo_progress_v1';
 const DIRECTION_STORAGE_KEY = 'planovivo_direction';
 
+function normalizeDirection(raw: string | null): LearningDirection | null {
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  if (lower === 'en-es' || lower === 'es-en' || lower === 'bilingual') {
+    return lower;
+  }
+  return null;
+}
+
 export function hasStoredLearningDirection(): boolean {
   if (typeof window === 'undefined') return true;
   try {
-    const raw = window.localStorage.getItem(DIRECTION_STORAGE_KEY);
-    return raw === 'en-es' || raw === 'es-en';
+    return normalizeDirection(window.localStorage.getItem(DIRECTION_STORAGE_KEY)) !== null;
   } catch {
     return true;
   }
@@ -22,8 +31,7 @@ export function hasStoredLearningDirection(): boolean {
 export function loadLearningDirection(): LearningDirection {
   if (typeof window === 'undefined') return 'en-es';
   try {
-    const raw = window.localStorage.getItem(DIRECTION_STORAGE_KEY);
-    return raw === 'es-en' ? 'es-en' : 'en-es';
+    return normalizeDirection(window.localStorage.getItem(DIRECTION_STORAGE_KEY)) ?? 'en-es';
   } catch {
     return 'en-es';
   }
@@ -49,6 +57,7 @@ export interface PersistedProgress {
   region: RegionCode;
   definitionLang: DefinitionLang;
   proficiency: ProficiencyLevel;
+  bilingualQuizStyle: BilingualQuizStyle;
   voiceEnabled: boolean;
   sfxEnabled: boolean;
   autoReadDefinitions: boolean;
@@ -60,6 +69,7 @@ const DEFAULT_PROGRESS: PersistedProgress = {
   region: 'obra',
   definitionLang: 'es',
   proficiency: 'intermediate',
+  bilingualQuizStyle: 'learn',
   voiceEnabled: true,
   sfxEnabled: true,
   autoReadDefinitions: true,
@@ -77,6 +87,8 @@ export function loadProgress(): PersistedProgress {
       parsed.proficiency === 'advanced'
         ? parsed.proficiency
         : 'intermediate';
+    const bilingualQuizStyle: BilingualQuizStyle =
+      parsed.bilingualQuizStyle === 'function-test' ? 'function-test' : 'learn';
     return {
       highScores: parsed.highScores && typeof parsed.highScores === 'object' ? parsed.highScores : {},
       missedTerms: parsed.missedTerms && typeof parsed.missedTerms === 'object' ? parsed.missedTerms : {},
@@ -91,6 +103,7 @@ export function loadProgress(): PersistedProgress {
             ? 'en'
             : 'es',
       proficiency,
+      bilingualQuizStyle,
       voiceEnabled: typeof parsed.voiceEnabled === 'boolean' ? parsed.voiceEnabled : true,
       sfxEnabled: typeof parsed.sfxEnabled === 'boolean' ? parsed.sfxEnabled : true,
       autoReadDefinitions:

@@ -1,7 +1,8 @@
 export type RegionCode = 'obra' | 'formal' | 'espana';
 export type DefinitionLang = 'es' | 'en';
 export type ProficiencyLevel = 'beginner' | 'intermediate' | 'advanced';
-export type LearningDirection = 'en-es' | 'es-en';
+export type LearningDirection = 'en-es' | 'es-en' | 'bilingual';
+export type BilingualQuizStyle = 'learn' | 'function-test';
 export type GameMode = 'identificar' | 'rapido' | 'estudio';
 export type LevelId =
   | 'estructura-techo'
@@ -128,6 +129,9 @@ export function getTargetTerm(
   direction: LearningDirection,
   region: RegionCode
 ): string {
+  if (direction === 'bilingual') {
+    return `${item.english} / ${formatCallout(item, region)}`;
+  }
   return direction === 'es-en' ? item.english : formatCallout(item, region);
 }
 
@@ -136,6 +140,9 @@ export function getReferenceTerm(
   direction: LearningDirection,
   region: RegionCode
 ): string {
+  if (direction === 'bilingual') {
+    return `${item.english} / ${formatCallout(item, region)}`;
+  }
   return direction === 'es-en' ? formatCallout(item, region) : item.english;
 }
 
@@ -143,6 +150,9 @@ export function getDefaultDefinitionLang(
   direction: LearningDirection,
   proficiency: ProficiencyLevel
 ): DefinitionLang {
+  if (direction === 'bilingual') {
+    return 'en';
+  }
   if (direction === 'es-en') {
     return proficiency === 'beginner' ? 'es' : 'en';
   }

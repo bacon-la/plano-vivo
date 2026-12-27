@@ -19,11 +19,14 @@ import {
 } from 'lucide-react';
 import {
   BLUEPRINT_LEVELS,
+  formatCallout,
   getDefaultDefinitionLang,
+  getDefinition,
   getLevelById,
   getReferenceTerm,
   getTargetTerm,
   REGION_META,
+  type BilingualQuizStyle,
   type BlueprintHotspot,
   type DefinitionLang,
   type GameMode,
@@ -51,7 +54,7 @@ import {
 } from './utils/customPlansDb';
 import { getUiCopy } from './utils/i18n';
 import { playCompleteSound, playCorrectSound, playTapSound, playWrongSound } from './utils/sound';
-import { speakEnglish, speakSpanish, stopSpeaking } from './utils/speech';
+import { speakBilingualPair, speakEnglish, speakSpanish, stopSpeaking } from './utils/speech';
 import {
   buildPrioritizedQueue,
   hasStoredLearningDirection,
@@ -107,7 +110,10 @@ export default function App() {
   const region = progress.region;
   const definitionLang = progress.definitionLang;
   const proficiency = progress.proficiency;
+  const bilingualQuizStyle = progress.bilingualQuizStyle;
   const audioEnabled = progress.voiceEnabled;
+  const isBilingual = direction === 'bilingual';
+  const isBilingualFunctionTest = isBilingual && bilingualQuizStyle === 'function-test';
   const copy = useMemo(() => getUiCopy(proficiency, direction), [proficiency, direction]);
 
   useEffect(() => {
@@ -296,12 +302,26 @@ export default function App() {
   }, []);
 
   const speakTargetIfEnabled = useCallback(
-    (item: Pick<ActiveVocabItem, 'variants' | 'english'>, overrideRegion?: RegionCode) => {
+    (
+      item: Pick<ActiveVocabItem, 'variants' | 'english' | 'definitionEn' | 'definitionEs'>,
+      overrideRegion?: RegionCode,
+      preferFunctionClue = false
+    ) => {
       if (!progressRef.current.voiceEnabled) return;
-      if (directionRef.current === 'es-en') {
+      const reg = overrideRegion ?? progressRef.current.region;
+      if (directionRef.current === 'bilingual') {
+        if (preferFunctionClue && progressRef.current.bilingualQuizStyle === 'function-test') {
+          if (progressRef.current.definitionLang === 'es') {
+            speakSpanish(item.definitionEs, reg);
+          } else {
+            speakEnglish(item.definitionEn);
+          }
+        } else {
+          speakBilingualPair(item.english, item.variants[reg].spoken, reg);
+        }
+      } else if (directionRef.current === 'es-en') {
         speakEnglish(item.english);
       } else {
-        const reg = overrideRegion ?? progressRef.current.region;
         speakSpanish(item.variants[reg].spoken, reg);
       }
     },
@@ -310,10 +330,12 @@ export default function App() {
 
   const speakTargetManual = useCallback(
     (item: Pick<ActiveVocabItem, 'variants' | 'english'>) => {
-      if (directionRef.current === 'es-en') {
+      const reg = progressRef.current.region;
+      if (directionRef.current === 'bilingual') {
+        speakBilingualPair(item.english, item.variants[reg].spoken, reg);
+      } else if (directionRef.current === 'es-en') {
         speakEnglish(item.english);
       } else {
-        const reg = progressRef.current.region;
         speakSpanish(item.variants[reg].spoken, reg);
       }
     },
@@ -388,7 +410,7 @@ export default function App() {
         setQueueIndex(0);
         setAimedId(null);
         if (autoSpeak && nextQueue[0]) {
-          speakTargetIfEnabled(nextQueue[0]);
+          speakTargetIfEnabled(nextQueue[0], undefined, true);
         }
       } else if (nextMode === 'rapido') {
         const first = pickWeightedNextHotspot(items, currentMissed);
@@ -599,6 +621,20 @@ export default function App() {
     });
   }, []);
 
+  const handleChangeBilingualQuizStyle = useCallback((nextStyle: BilingualQuizStyle) => {
+    stopSpeaking();
+    setBannerStatus(null);
+    setProgress((prev) => {
+      if (prev.bilingualQuizStyle === nextStyle) return prev;
+      const updated: PersistedProgress = {
+        ...prev,
+        bilingualQuizStyle: nextStyle,
+      };
+      saveProgress(updated);
+      return updated;
+    });
+  }, []);
+
   const handleToggleAudio = () => {
     const nextEnabled = !progress.voiceEnabled;
     if (!nextEnabled) stopSpeaking();
@@ -617,7 +653,7 @@ export default function App() {
     const first = pickWeightedNextHotspot(builtInLevel.hotspots, progressRef.current.missedTerms);
     setRapidoTarget(first);
     setRapidoRunning(true);
-    speakTargetIfEnabled(first);
+    speakTargetIfEnabled(first, undefined, true);
   };
 
   // STEP 1 (Preview / Aim): Highlight cleanly in Teal without submitting
@@ -650,7 +686,8 @@ export default function App() {
         const willAutoReadDef =
           progressRef.current.voiceEnabled &&
           progressRef.current.autoReadDefinitions &&
-          progressRef.current.definitionLang === targetDefLang;
+          (directionRef.current === 'bilingual' ||
+            progressRef.current.definitionLang === targetDefLang);
         if (!willAutoReadDef) {
           speakTargetIfEnabled(item);
         }
@@ -716,7 +753,7 @@ export default function App() {
               setLastCorrectId(null);
               setCanvasFeedback(null);
               setQueueIndex(nextIdx);
-              speakTargetIfEnabled(nextTerm);
+              speakTargetIfEnabled(nextTerm, undefined, true);
             }, 620);
           }
         } else if (mode === 'rapido') {
@@ -729,7 +766,7 @@ export default function App() {
             setLastCorrectId(null);
             setCanvasFeedback(null);
             setRapidoTarget(nextTerm);
-            speakTargetIfEnabled(nextTerm);
+            speakTargetIfEnabled(nextTerm, undefined, true);
           }, 420);
         }
       } else {
@@ -749,7 +786,10 @@ export default function App() {
         if (progressRef.current.sfxEnabled) playWrongSound();
 
         const tappedLabel = getTargetTerm(item, direction, region);
-        const targetLabel = getTargetTerm(activeTarget, direction, region);
+        const targetLabel =
+          direction === 'bilingual' && progressRef.current.bilingualQuizStyle === 'function-test'
+            ? 'the matching part'
+            : getTargetTerm(activeTarget, direction, region);
 
         if (mode === 'rapido') {
           setTimeLeft((t) => Math.max(0, t - 2));
@@ -846,7 +886,8 @@ export default function App() {
         keepModalOpen &&
         progressRef.current.voiceEnabled &&
         progressRef.current.autoReadDefinitions &&
-        progressRef.current.definitionLang === targetDefLang;
+        (directionRef.current === 'bilingual' ||
+          progressRef.current.definitionLang === targetDefLang);
       if (!willAutoReadDef) {
         speakTargetIfEnabled(nextItem);
       }
@@ -1432,22 +1473,47 @@ export default function App() {
             {aimedItem ? (
               <>
                 <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-                  <button
-                    type="button"
-                    onClick={() => speakTargetManual(aimedItem)}
-                    aria-label={`${copy.prompt.listen} ${getTargetTerm(aimedItem, direction, region)}`}
-                    className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
-                  >
-                    <Volume2 className="w-5 h-5" aria-hidden="true" />
-                  </button>
+                  {isBilingual ? (
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => speakEnglish(aimedItem.english)}
+                        aria-label={`Listen EN: ${aimedItem.english}`}
+                        className="min-h-[42px] px-2.5 inline-flex items-center justify-center gap-1 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
+                      >
+                        <Volume2 className="w-4 h-4" aria-hidden="true" />
+                        <span className="font-mono-tech text-[11px] font-bold">EN</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => speakSpanish(aimedItem.variants[region].spoken, region)}
+                        aria-label={`Listen ES: ${formatCallout(aimedItem, region)}`}
+                        className="min-h-[42px] px-2.5 inline-flex items-center justify-center gap-1 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
+                      >
+                        <Volume2 className="w-4 h-4" aria-hidden="true" />
+                        <span className="font-mono-tech text-[11px] font-bold">ES</span>
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => speakTargetManual(aimedItem)}
+                      aria-label={`${copy.prompt.listen} ${getTargetTerm(aimedItem, direction, region)}`}
+                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                    >
+                      <Volume2 className="w-5 h-5" aria-hidden="true" />
+                    </button>
+                  )}
                   <div className="min-w-0">
                     <div className="flex items-baseline gap-2 flex-wrap">
                       <p className="font-mono-tech text-sm sm:text-lg font-bold text-[#0f172a] truncate">
                         {getTargetTerm(aimedItem, direction, region)}
                       </p>
-                      <span className="hidden md:inline text-xs font-medium text-[#0d9488] truncate">
-                        {getReferenceTerm(aimedItem, direction, region)}
-                      </span>
+                      {!isBilingual && (
+                        <span className="hidden md:inline text-xs font-medium text-[#0d9488] truncate">
+                          {getReferenceTerm(aimedItem, direction, region)}
+                        </span>
+                      )}
                     </div>
                     <p className="text-[11px] sm:text-xs text-[#64748b] truncate">
                       {isCustomActive ? copy.prompt.labelWord : copy.prompt.pointWord}{' '}
@@ -1533,31 +1599,130 @@ export default function App() {
       ) : (
         <section
           aria-live="polite"
-          className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-3 py-2.5 sm:px-6 sm:py-3.5 shrink-0"
+          className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-3 py-2.5 sm:px-6 sm:py-3 shrink-0"
         >
-          <div className="mx-auto max-w-6xl flex items-center justify-between gap-2 sm:gap-4">
+          <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
             <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 text-xs text-[#64748b]">
-                <span>{isCustomActive ? copy.prompt.findCustom : copy.prompt.findOnPlan}</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-medium text-[#334155]">
-                  {direction === 'es-en' ? 'EN (US)' : REGION_META[region].shortLabel}
-                </span>
-                {isPrioritizedReview && (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span className="font-mono-tech text-[#d97706] font-bold">
-                      {copy.prompt.reviewBadge}
+              {isBilingual ? (
+                <>
+                  {/* Bilingual Apprentice Meta + Quick Learn / By Function & Clue Lang Toggles */}
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-[#64748b]">
+                    <span className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#0f766e]">
+                      {isBilingualFunctionTest ? 'Find by function' : 'Bilingual Apprentice'}
                     </span>
-                  </>
-                )}
-              </div>
 
-              {/* Target Construction Term (Spanish in EN->ES, English in ES->EN) */}
-              {activeTarget && (
-                <p className="mt-0.5 font-mono-tech text-base sm:text-2xl font-bold text-[#0f172a] tracking-tight truncate">
-                  {getTargetTerm(activeTarget, direction, region)}
-                </p>
+                    {/* Quick Learn / Test by Function toggle */}
+                    <div
+                      role="group"
+                      aria-label="Bilingual quiz style"
+                      className="inline-flex items-center rounded border border-[#cbd5e1] bg-white p-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleChangeBilingualQuizStyle('learn')}
+                        className={`min-h-[24px] px-2 rounded text-[11px] font-mono-tech font-bold transition whitespace-nowrap ${
+                          !isBilingualFunctionTest
+                            ? 'bg-[#0d9488] text-white'
+                            : 'text-[#475569] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        Learn
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleChangeBilingualQuizStyle('function-test')}
+                        className={`min-h-[24px] px-2 rounded text-[11px] font-mono-tech font-bold transition whitespace-nowrap ${
+                          isBilingualFunctionTest
+                            ? 'bg-[#0f172a] text-white'
+                            : 'text-[#475569] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        By Function
+                      </button>
+                    </div>
+
+                    {/* Quick Clue Language EN / ES toggle */}
+                    <div
+                      role="group"
+                      aria-label="Clue language"
+                      className="inline-flex items-center rounded border border-[#cbd5e1] bg-white p-0.5"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleChangeDefinitionLang('en')}
+                        className={`min-h-[24px] px-1.5 rounded text-[10px] font-mono-tech font-bold transition ${
+                          definitionLang === 'en'
+                            ? 'bg-[#0f172a] text-white'
+                            : 'text-[#64748b] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        EN
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleChangeDefinitionLang('es')}
+                        className={`min-h-[24px] px-1.5 rounded text-[10px] font-mono-tech font-bold transition ${
+                          definitionLang === 'es'
+                            ? 'bg-[#0d9488] text-white'
+                            : 'text-[#64748b] hover:text-[#0f172a]'
+                        }`}
+                      >
+                        ES
+                      </button>
+                    </div>
+
+                    {isPrioritizedReview && (
+                      <span className="font-mono-tech text-[11px] text-[#d97706] font-bold">
+                        · {copy.prompt.reviewBadge}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Bilingual Prompt Content: Learn (Dual EN/ES + Function Clue) vs Test (Function Clue Only) */}
+                  {activeTarget && (
+                    isBilingualFunctionTest ? (
+                      <p className="mt-1 text-sm sm:text-base font-semibold text-[#0f172a] leading-snug line-clamp-2">
+                        {getDefinition(activeTarget, definitionLang)}
+                      </p>
+                    ) : (
+                      <div className="mt-0.5 space-y-0.5">
+                        <p className="font-mono-tech text-sm sm:text-xl font-bold text-[#0f172a] tracking-tight leading-snug">
+                          <span>{activeTarget.english}</span>
+                          <span className="text-[#0d9488] mx-1.5">/</span>
+                          <span>{formatCallout(activeTarget, region)}</span>
+                        </p>
+                        <p className="text-xs sm:text-[13px] text-[#334155] leading-snug line-clamp-2">
+                          {getDefinition(activeTarget, definitionLang)}
+                        </p>
+                      </div>
+                    )
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="flex items-center gap-2 text-xs text-[#64748b]">
+                    <span>{isCustomActive ? copy.prompt.findCustom : copy.prompt.findOnPlan}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-medium text-[#334155]">
+                      {direction === 'es-en' ? 'EN (US)' : REGION_META[region].shortLabel}
+                    </span>
+                    {isPrioritizedReview && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono-tech text-[#d97706] font-bold">
+                          {copy.prompt.reviewBadge}
+                        </span>
+                      </>
+                    )}
+                  </div>
+
+                  {/* Target Construction Term (Spanish in EN->ES, English in ES->EN) */}
+                  {activeTarget && (
+                    <p className="mt-0.5 font-mono-tech text-base sm:text-2xl font-bold text-[#0f172a] tracking-tight truncate">
+                      {getTargetTerm(activeTarget, direction, region)}
+                    </p>
+                  )}
+                </>
               )}
 
               {/* Contextual Line: Teal aiming hint OR Green correct / Red wrong status */}
@@ -1600,13 +1765,13 @@ export default function App() {
               )}
             </div>
 
-            {/* Right Thumb Action Group (Teal Confirm — no red for neutral confirm) */}
-            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Right Thumb Action Group (Teal Confirm + Audio / Definition) */}
+            <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
               {aimedItem && (
                 <button
                   type="button"
                   onClick={() => handleConfirmItem(aimedItem)}
-                  className="min-h-[46px] px-3 sm:px-5 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0d9488] text-white text-xs sm:text-sm font-bold hover:bg-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0 shadow-sm"
+                  className="min-h-[44px] sm:min-h-[46px] px-3 sm:px-5 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0d9488] text-white text-xs sm:text-sm font-bold hover:bg-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0 shadow-sm"
                 >
                   <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
                   <span>{copy.prompt.confirm}</span>
@@ -1617,8 +1782,12 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => setDefinitionItemId(activeTarget.id)}
-                  aria-label={`${copy.prompt.definition}: ${getTargetTerm(activeTarget, direction, region)}`}
-                  className="min-h-[46px] px-2.5 sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0"
+                  aria-label={
+                    isBilingualFunctionTest
+                      ? 'Open function clue'
+                      : `${copy.prompt.definition}: ${getTargetTerm(activeTarget, direction, region)}`
+                  }
+                  className="min-h-[44px] sm:min-h-[46px] px-2.5 sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0"
                 >
                   <BookText className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
                   <span>{copy.prompt.definition}</span>
@@ -1626,17 +1795,56 @@ export default function App() {
               )}
 
               {activeTarget && (
-                <button
-                  type="button"
-                  onClick={() => speakTargetManual(activeTarget)}
-                  aria-label={`${copy.prompt.listen}: ${getTargetTerm(activeTarget, direction, region)}`}
-                  className="min-h-[46px] min-w-[46px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
-                >
-                  <Volume2 className="w-5 h-5" aria-hidden="true" />
-                  <span className="hidden lg:inline text-xs font-semibold whitespace-nowrap">
-                    {copy.prompt.listen}
-                  </span>
-                </button>
+                isBilingual ? (
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        isBilingualFunctionTest
+                          ? speakEnglish(activeTarget.definitionEn)
+                          : speakEnglish(activeTarget.english)
+                      }
+                      aria-label={
+                        isBilingualFunctionTest
+                          ? 'Listen to English function clue'
+                          : `Listen EN: ${activeTarget.english}`
+                      }
+                      className="min-h-[44px] sm:min-h-[46px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                    >
+                      <Volume2 className="w-4 h-4" aria-hidden="true" />
+                      <span className="font-mono-tech text-xs font-bold">EN</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        isBilingualFunctionTest
+                          ? speakSpanish(activeTarget.definitionEs, region)
+                          : speakSpanish(activeTarget.variants[region].spoken, region)
+                      }
+                      aria-label={
+                        isBilingualFunctionTest
+                          ? 'Escuchar pista de función en español'
+                          : `Listen ES: ${formatCallout(activeTarget, region)}`
+                      }
+                      className="min-h-[44px] sm:min-h-[46px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                    >
+                      <Volume2 className="w-4 h-4" aria-hidden="true" />
+                      <span className="font-mono-tech text-xs font-bold">ES</span>
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => speakTargetManual(activeTarget)}
+                    aria-label={`${copy.prompt.listen}: ${getTargetTerm(activeTarget, direction, region)}`}
+                    className="min-h-[46px] min-w-[46px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                  >
+                    <Volume2 className="w-5 h-5" aria-hidden="true" />
+                    <span className="hidden lg:inline text-xs font-semibold whitespace-nowrap">
+                      {copy.prompt.listen}
+                    </span>
+                  </button>
+                )
               )}
             </div>
           </div>
@@ -1655,6 +1863,7 @@ export default function App() {
           proficiency={proficiency}
           autoReadEnabled={progress.voiceEnabled && progress.autoReadDefinitions}
           showTranslationTitle={mode === 'estudio'}
+          hideTerms={isBilingualFunctionTest && mode !== 'estudio'}
           onChangeDefinitionLang={handleChangeDefinitionLang}
           onSpeakSpanish={(text, r) => speakSpanish(text, r ?? region)}
           onSpeakEnglish={(text) => speakEnglish(text)}
@@ -1737,11 +1946,13 @@ export default function App() {
         <SettingsModal
           direction={direction}
           proficiency={proficiency}
+          bilingualQuizStyle={bilingualQuizStyle}
           region={region}
           definitionLang={definitionLang}
           autoReadDefinitions={progress.autoReadDefinitions}
           onChangeDirection={handleChangeDirection}
           onChangeProficiency={handleChangeProficiency}
+          onChangeBilingualQuizStyle={handleChangeBilingualQuizStyle}
           onChangeRegion={handleSelectRegion}
           onChangeDefinitionLang={handleChangeDefinitionLang}
           onChangeAutoReadDefinitions={handleChangeAutoReadDefinitions}

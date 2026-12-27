@@ -118,10 +118,20 @@ export function getUiCopy(
   //   Principiante: menus ES, prompts ES (only target term EN)
   //   Intermedio:   menus ES, prompts EN
   //   Avanzado:     menus EN, prompts EN
+  // BILINGUAL (Bilingual Apprentice):
+  //   Clean EN/bilingual UI chrome with both EN & ES terms shown side-by-side
   const menuIsEs =
-    direction === 'en-es' ? proficiency === 'advanced' : proficiency !== 'advanced';
+    direction === 'bilingual'
+      ? false
+      : direction === 'en-es'
+        ? proficiency === 'advanced'
+        : proficiency !== 'advanced';
   const promptIsEs =
-    direction === 'en-es' ? proficiency !== 'beginner' : proficiency === 'beginner';
+    direction === 'bilingual'
+      ? false
+      : direction === 'en-es'
+        ? proficiency !== 'beginner'
+        : proficiency === 'beginner';
 
   return {
     menuIsEs,
