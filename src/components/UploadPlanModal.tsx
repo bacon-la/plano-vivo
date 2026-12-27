@@ -23,6 +23,14 @@ import {
   type CustomPlanDeck,
   type UserProject,
 } from '../utils/customPlansDb';
+import {
+  cropImageDataUrl,
+  isFullPageCrop,
+  MAX_OUTPUT_EDGE,
+  MIN_CROP_FRAC,
+  type CropRect,
+} from '../utils/cropUtils';
+import { ZoomableCropper } from './ZoomableCropper';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -38,18 +46,9 @@ interface UploadPlanModalProps {
   onClose: () => void;
 }
 
-interface CropRect {
-  /** Normalized 0..1 coordinates relative to the full source page/image */
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-type DragHandle = 'move' | 'nw' | 'ne' | 'sw' | 'se';
-
-const MIN_CROP_FRAC = 0.08;
-const MAX_OUTPUT_EDGE = 1600;
+// Safe mobile canvas memory caps for high-res PDF preview rendering
+const MAX_PDF_PREVIEW_EDGE = 4096;
+const MAX_PDF_PREVIEW_PIXELS = 12_000_000;
 
 function deriveTitleFromFilename(name: string): string {
   return name
@@ -98,16 +97,6 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
 
   // Detail Cropper state (normalized 0..1)
   const [crop, setCrop] = useState<CropRect>({ x: 0.06, y: 0.06, w: 0.88, h: 0.88 });
-  const stageRef = useRef<HTMLDivElement | null>(null);
-  const dragRef = useRef<{
-    handle: DragHandle;
-    pointerId: number;
-    startX: number;
-    startY: number;
-    startCrop: CropRect;
-    stageWidth: number;
-    stageHeight: number;
-  } | null>(null);
 
   // Project assignment state
   const [selectedProjectId, setSelectedProjectId] = useState<string>(
@@ -169,9 +158,17 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
     try {
       const page = await doc.getPage(pageNum);
       const baseViewport = page.getViewport({ scale: 1 });
-      const longest = Math.max(baseViewport.width, baseViewport.height);
-      const scale = Math.min(3.0, Math.max(1.2, 2000 / longest));
-      const viewport = page.getViewport({ scale });
+      const baseArea = Math.max(1, baseViewport.width * baseViewport.height);
+      const longest = Math.max(1, baseViewport.width, baseViewport.height);
+
+      // High-resolution scale (2.5x–3.0x with DPR) capped safely for mobile browser canvas memory
+      const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+      const desiredScale = Math.min(3.0, Math.max(2.5, 1.5 * dpr));
+      const maxScaleByEdge = MAX_PDF_PREVIEW_EDGE / longest;
+      const maxScaleByArea = Math.sqrt(MAX_PDF_PREVIEW_PIXELS / baseArea);
+      const safeScale = Math.max(1.2, Math.min(desiredScale, maxScaleByEdge, maxScaleByArea));
+
+      const viewport = page.getViewport({ scale: safeScale });
 
       const canvas = document.createElement('canvas');
       canvas.width = Math.round(viewport.width);
@@ -284,73 +281,6 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
     await renderPdfPage(doc, nextPage);
   };
 
-  // Interactive draggable & resizable cropper pointer logic
-  const startCropDrag = (e: React.PointerEvent, handle: DragHandle) => {
-    e.stopPropagation();
-    const stage = stageRef.current;
-    if (!stage) return;
-    const rect = stage.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return;
-
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    dragRef.current = {
-      handle,
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      startCrop: { ...crop },
-      stageWidth: rect.width,
-      stageHeight: rect.height,
-    };
-  };
-
-  const handleCropPointerMove = (e: React.PointerEvent) => {
-    const drag = dragRef.current;
-    if (!drag || drag.pointerId !== e.pointerId) return;
-
-    const dx = (e.clientX - drag.startX) / drag.stageWidth;
-    const dy = (e.clientY - drag.startY) / drag.stageHeight;
-    const sc = drag.startCrop;
-
-    if (drag.handle === 'move') {
-      const nx = Math.max(0, Math.min(1 - sc.w, sc.x + dx));
-      const ny = Math.max(0, Math.min(1 - sc.h, sc.y + dy));
-      setCrop({ x: nx, y: ny, w: sc.w, h: sc.h });
-      return;
-    }
-
-    let left = sc.x;
-    let top = sc.y;
-    let right = sc.x + sc.w;
-    let bottom = sc.y + sc.h;
-
-    if (drag.handle === 'nw' || drag.handle === 'sw') {
-      left = Math.max(0, Math.min(right - MIN_CROP_FRAC, sc.x + dx));
-    }
-    if (drag.handle === 'ne' || drag.handle === 'se') {
-      right = Math.min(1, Math.max(left + MIN_CROP_FRAC, sc.x + sc.w + dx));
-    }
-    if (drag.handle === 'nw' || drag.handle === 'ne') {
-      top = Math.max(0, Math.min(bottom - MIN_CROP_FRAC, sc.y + dy));
-    }
-    if (drag.handle === 'sw' || drag.handle === 'se') {
-      bottom = Math.min(1, Math.max(top + MIN_CROP_FRAC, sc.y + sc.h + dy));
-    }
-
-    setCrop({
-      x: left,
-      y: top,
-      w: right - left,
-      h: bottom - top,
-    });
-  };
-
-  const endCropDrag = (e: React.PointerEvent) => {
-    if (dragRef.current && dragRef.current.pointerId === e.pointerId) {
-      dragRef.current = null;
-    }
-  };
-
   const handleUseFullPage = () => {
     setCrop({ x: 0, y: 0, w: 1, h: 1 });
   };
@@ -359,7 +289,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
     setCrop({ x: 0.1, y: 0.1, w: 0.8, h: 0.8 });
   };
 
-  const isFullPage = crop.x <= 0.005 && crop.y <= 0.005 && crop.w >= 0.99 && crop.h >= 0.99;
+  const isFullPage = isFullPageCrop(crop);
 
   const generateCroppedImage = useCallback(async (): Promise<{
     dataUrl: string;
@@ -370,39 +300,47 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
       throw new Error('Primero sube un plano PDF o imagen.');
     }
 
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image();
-      el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('No se pudo procesar la imagen del plano.'));
-      el.src = sourceImageUrl;
-    });
+    // For PDF pages, re-render the exact cropped region directly from vector PDF geometry
+    // so even small 5% detail crops stay crisp and legible for Gemini and gameplay.
+    const doc = pdfDocRef.current;
+    if (doc && pdfPageNum >= 1 && pdfPageNum <= doc.numPages) {
+      try {
+        const page = await doc.getPage(pdfPageNum);
+        const baseViewport = page.getViewport({ scale: 1 });
+        const cropWpt = Math.max(1, crop.w * baseViewport.width);
+        const cropHpt = Math.max(1, crop.h * baseViewport.height);
+        const longestCropPt = Math.max(cropWpt, cropHpt);
 
-    const sx = Math.round(crop.x * img.naturalWidth);
-    const sy = Math.round(crop.y * img.naturalHeight);
-    const sw = Math.max(16, Math.round(crop.w * img.naturalWidth));
-    const sh = Math.max(16, Math.round(crop.h * img.naturalHeight));
+        const targetScale = Math.min(6.0, Math.max(2.5, MAX_OUTPUT_EDGE / longestCropPt));
+        const outW = Math.max(16, Math.min(MAX_OUTPUT_EDGE, Math.round(cropWpt * targetScale)));
+        const outH = Math.max(16, Math.min(MAX_OUTPUT_EDGE, Math.round(cropHpt * targetScale)));
+        const effectiveScale = Math.min(outW / cropWpt, outH / cropHpt);
+        const viewport = page.getViewport({ scale: effectiveScale });
 
-    const longest = Math.max(sw, sh);
-    const scale = longest > MAX_OUTPUT_EDGE ? MAX_OUTPUT_EDGE / longest : 1;
-    const outW = Math.max(16, Math.round(sw * scale));
-    const outH = Math.max(16, Math.round(sh * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = outW;
+        canvas.height = outH;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, outW, outH);
+          ctx.save();
+          ctx.translate(-crop.x * viewport.width, -crop.y * viewport.height);
+          await page.render({ canvasContext: ctx, viewport, canvas }).promise;
+          ctx.restore();
+          return {
+            dataUrl: canvas.toDataURL('image/jpeg', 0.92),
+            width: outW,
+            height: outH,
+          };
+        }
+      } catch {
+        // Fall through cleanly to bitmap crop below
+      }
+    }
 
-    const canvas = document.createElement('canvas');
-    canvas.width = outW;
-    canvas.height = outH;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('No se pudo recortar el plano.');
-
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, outW, outH);
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, outW, outH);
-
-    return {
-      dataUrl: canvas.toDataURL('image/jpeg', 0.9),
-      width: outW,
-      height: outH,
-    };
-  }, [sourceImageUrl, sourceDims, crop]);
+    return cropImageDataUrl(sourceImageUrl, crop, MAX_OUTPUT_EDGE);
+  }, [sourceImageUrl, sourceDims, crop, pdfPageNum]);
 
   const handleQuickCreateProject = async () => {
     const trimmed = newProjectName.trim();
@@ -703,97 +641,29 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                 </div>
               </div>
 
-              {/* Interactive Detail Cropper Surface */}
-              <div className="w-full rounded-md border border-[#cbd5e1] bg-[#f1f5f9] p-2 sm:p-3 flex items-center justify-center overflow-hidden">
-                {renderingFile ? (
-                  <div className="h-56 flex flex-col items-center justify-center gap-2 text-[#334155]">
-                    <Loader2 className="w-6 h-6 text-[#0284c7] animate-spin" aria-hidden="true" />
-                    <span className="font-mono-tech text-xs">Cargando página {pdfPageNum}...</span>
-                  </div>
-                ) : (
-                  <div
-                    ref={stageRef}
-                    onPointerMove={handleCropPointerMove}
-                    onPointerUp={endCropDrag}
-                    onPointerCancel={endCropDrag}
-                    style={{ touchAction: 'none' }}
-                    className="relative inline-block select-none leading-none shadow-sm border border-[#cbd5e1] bg-white"
-                  >
-                    <img
-                      src={sourceImageUrl}
-                      alt="Vista previa del plano subido"
-                      draggable={false}
-                      className="block max-h-[38vh] sm:max-h-[42vh] max-w-full w-auto h-auto pointer-events-none select-none"
-                    />
-
-                    {/* Dimmed outside regions around the crop rectangle */}
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-0 right-0 top-0 bg-[#0f172a]/45"
-                      style={{ height: `${crop.y * 100}%` }}
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-0 right-0 bottom-0 bg-[#0f172a]/45"
-                      style={{ height: `${(1 - (crop.y + crop.h)) * 100}%` }}
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute left-0 bg-[#0f172a]/45"
-                      style={{
-                        top: `${crop.y * 100}%`,
-                        height: `${crop.h * 100}%`,
-                        width: `${crop.x * 100}%`,
-                      }}
-                    />
-                    <div
-                      aria-hidden="true"
-                      className="pointer-events-none absolute right-0 bg-[#0f172a]/45"
-                      style={{
-                        top: `${crop.y * 100}%`,
-                        height: `${crop.h * 100}%`,
-                        width: `${(1 - (crop.x + crop.w)) * 100}%`,
-                      }}
-                    />
-
-                    {/* Draggable & Resizable Crop Box */}
-                    <div
-                      onPointerDown={(e) => startCropDrag(e, 'move')}
-                      className="absolute border-2 border-[#0284c7] cursor-move shadow-[0_0_0_1px_rgba(255,255,255,0.85)]"
-                      style={{
-                        left: `${crop.x * 100}%`,
-                        top: `${crop.y * 100}%`,
-                        width: `${crop.w * 100}%`,
-                        height: `${crop.h * 100}%`,
-                      }}
-                    >
-                      {/* Subtle architectural rule-of-thirds guides */}
-                      <div className="pointer-events-none absolute inset-0 border border-dashed border-white/70" />
-
-                      {/* Corner Resize Handles (generous 32px touch pads) */}
-                      {(
-                        [
-                          { key: 'nw', pos: '-top-3 -left-3 cursor-nwse-resize' },
-                          { key: 'ne', pos: '-top-3 -right-3 cursor-nesw-resize' },
-                          { key: 'sw', pos: '-bottom-3 -left-3 cursor-nesw-resize' },
-                          { key: 'se', pos: '-bottom-3 -right-3 cursor-nwse-resize' },
-                        ] as const
-                      ).map((h) => (
-                        <div
-                          key={h.key}
-                          onPointerDown={(e) => startCropDrag(e, h.key)}
-                          className={`absolute ${h.pos} w-7 h-7 flex items-center justify-center`}
-                        >
-                          <span className="w-3.5 h-3.5 rounded-[2px] bg-white border-2 border-[#0d9488] shadow-xs" />
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
-              </div>
+              {/* Interactive Zoomable Detail Cropper Surface (1.0x–5.0x) */}
+              {renderingFile ? (
+                <div className="w-full h-[42vh] sm:h-[46vh] min-h-[250px] rounded-md border border-[#cbd5e1] bg-[#f1f5f9] flex flex-col items-center justify-center gap-2 text-[#334155]">
+                  <Loader2 className="w-6 h-6 text-[#0284c7] animate-spin" aria-hidden="true" />
+                  <span className="font-mono-tech text-xs">
+                    {isEs ? `Cargando página ${pdfPageNum}...` : `Rendering page ${pdfPageNum}...`}
+                  </span>
+                </div>
+              ) : (
+                <ZoomableCropper
+                  imageUrl={sourceImageUrl}
+                  crop={crop}
+                  onChangeCrop={setCrop}
+                  minCropFrac={MIN_CROP_FRAC}
+                  disabled={scanning}
+                  interfaceLang={interfaceLang}
+                />
+              )}
 
               <p className="text-[11px] text-[#64748b] font-mono-tech">
-                Drag the teal corners over a single detail for cleaner auto-masks.
+                {isEs
+                  ? 'Pellizca o usa + / − (hasta 5×) para acercar y arrastrar las esquinas turquesa sobre un solo detalle.'
+                  : 'Pinch or use + / − (up to 5×) to zoom in and drag the teal corners onto a single detail.'}
               </p>
             </div>
           )}

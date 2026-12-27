@@ -6,7 +6,9 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Crop,
   FileText,
+  FolderCog,
   FolderOpen,
   FolderPlus,
   Image as ImageIcon,
@@ -39,13 +41,16 @@ import {
   type LearningDirection,
   type LevelId,
   type RegionCode,
+  type TradeTag,
 } from './data/blueprints';
 import { BlueprintCanvas, type CanvasFeedback } from './components/BlueprintCanvas';
 import { CustomPlanCanvas } from './components/CustomPlanCanvas';
 import { DefinitionModal } from './components/DefinitionModal';
 import { DirectionOnboardingModal } from './components/DirectionOnboardingModal';
 import { FlashcardModal } from './components/FlashcardModal';
+import { ManageProjectsModal } from './components/ManageProjectsModal';
 import { OfflineIndicator, PWAInstallButton } from './components/PWAControls';
+import { RecropPlanModal } from './components/RecropPlanModal';
 import { RoundSummaryModal } from './components/RoundSummaryModal';
 import { SettingsModal } from './components/SettingsModal';
 import { UploadPlanModal } from './components/UploadPlanModal';
@@ -57,7 +62,9 @@ import {
   deleteProjectAndPlans,
   loadProjectsAndPlans,
   PRACTICE_PROJECT_ID,
+  renameProject,
   requestPersistentStorage,
+  saveCustomPlan,
   type CustomPlanCallout,
   type CustomPlanDeck,
   type UserProject,
@@ -74,6 +81,7 @@ import {
   loadLearningDirection,
   loadProgress,
   loadSheetMastery,
+  loadShowZoomControls,
   pickWeightedNextHotspot,
   recordHit,
   recordMiss,
@@ -82,6 +90,7 @@ import {
   saveIncludeEspana,
   saveLearningDirection,
   saveProgress,
+  saveShowZoomControls,
   type PersistedProgress,
   type SheetMasteryMap,
   type SheetMasteryRecord,
@@ -135,6 +144,7 @@ export default function App() {
   );
   const [progress, setProgress] = useState<PersistedProgress>(() => loadProgress());
   const [includeEspana, setIncludeEspana] = useState<boolean>(() => loadIncludeEspana());
+  const [showZoomControls, setShowZoomControls] = useState<boolean>(() => loadShowZoomControls());
   const [sheetMastery, setSheetMastery] = useState<SheetMasteryMap>(() => loadSheetMastery());
   const [activeSource, setActiveSource] = useState<ActiveSource>({
     kind: 'builtin',
@@ -153,6 +163,8 @@ export default function App() {
   const [newProjectNameInMenu, setNewProjectNameInMenu] = useState('');
   const [creatingProjectBusy, setCreatingProjectBusy] = useState(false);
   const [showUploadModal, setShowUploadModal] = useState(false);
+  const [showManageProjectsModal, setShowManageProjectsModal] = useState(false);
+  const [recropPlanId, setRecropPlanId] = useState<string | null>(null);
   const [pendingSharedFile, setPendingSharedFile] = useState<File | null>(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [hasApiKey, setHasApiKey] = useState<boolean>(() => hasStoredApiKey());
@@ -311,6 +323,11 @@ export default function App() {
           null
         : null,
     [isPracticeProject, activeSource, activeProjectPlans]
+  );
+
+  const recropPlan = useMemo(
+    () => (recropPlanId ? customPlans.find((p) => p.id === recropPlanId) ?? null : null),
+    [recropPlanId, customPlans]
   );
 
   const builtInLevel = useMemo(
@@ -721,10 +738,19 @@ export default function App() {
     }
   };
 
+  const handleRenameProject = async (projectId: string, newName: string) => {
+    const updated = await renameProject(projectId, newName);
+    if (!updated) return;
+    setProjects((prev) => prev.map((p) => (p.id === projectId ? updated : p)));
+  };
+
   const handleDeleteProject = async (projectId: string) => {
     const deletedPlanIds = await deleteProjectAndPlans(projectId);
-    setProjects((prev) => prev.filter((p) => p.id !== projectId));
-    setCustomPlans((prev) => prev.filter((p) => p.projectId !== projectId));
+    const remainingProjects = projects.filter((p) => p.id !== projectId);
+    const remainingPlans = customPlans.filter((p) => p.projectId !== projectId);
+
+    setProjects(remainingProjects);
+    setCustomPlans(remainingPlans);
     if (deletedPlanIds.length > 0) {
       setSheetMastery((prev) => {
         let next = prev;
@@ -735,11 +761,97 @@ export default function App() {
       });
     }
     if (activeProjectId === projectId) {
-      setActiveProjectId(PRACTICE_PROJECT_ID);
-      saveActiveProjectId(PRACTICE_PROJECT_ID);
-      const first = BLUEPRINT_LEVELS[0];
-      setActiveSource({ kind: 'builtin', levelId: first.id });
-      resetRoundWithItems(first.hotspots, mode, mode === 'identificar');
+      if (remainingProjects.length > 0) {
+        const nextProject = remainingProjects[0];
+        const nextProjPlans = remainingPlans.filter((p) => p.projectId === nextProject.id);
+        const nextMode: GameMode = mode === 'rapido' ? 'identificar' : mode;
+        setActiveProjectId(nextProject.id);
+        saveActiveProjectId(nextProject.id);
+        setMode(nextMode);
+        if (nextProjPlans.length > 0) {
+          setActiveSource({ kind: 'custom', planId: nextProjPlans[0].id });
+          resetRoundWithItems(nextProjPlans[0].callouts, nextMode, nextMode === 'identificar');
+        } else {
+          setActiveSource({ kind: 'custom', planId: '' });
+          resetRoundWithItems([], nextMode, false);
+        }
+      } else {
+        setActiveProjectId(PRACTICE_PROJECT_ID);
+        saveActiveProjectId(PRACTICE_PROJECT_ID);
+        const first = BLUEPRINT_LEVELS[0];
+        setActiveSource({ kind: 'builtin', levelId: first.id });
+        resetRoundWithItems(first.hotspots, mode, mode === 'identificar');
+      }
+    }
+  };
+
+  const handleUpdatePlanMeta = async (
+    planId: string,
+    updates: { title: string; trade: TradeTag }
+  ) => {
+    const existing = customPlans.find((p) => p.id === planId);
+    if (!existing) return;
+    const trimmedTitle = updates.title.trim().slice(0, 60) || existing.title;
+    const codeMatch = trimmedTitle.match(/\b([A-Z]{1,2}-\d{1,3}[A-Z]?)\b/i);
+    const genericPrefixMap: Record<TradeTag, string> = {
+      Framing: 'S-USR',
+      Plumbing: 'P-USR',
+      Electrical: 'E-USR',
+      MEP: 'M-USR',
+      Finishes: 'A-USR',
+    };
+    const isGenericCode = Object.values(genericPrefixMap).includes(existing.sheetCode);
+    const nextSheetCode = codeMatch
+      ? codeMatch[1].toUpperCase()
+      : isGenericCode
+        ? genericPrefixMap[updates.trade]
+        : existing.sheetCode;
+
+    const updated: CustomPlanDeck = {
+      ...existing,
+      title: trimmedTitle,
+      trade: updates.trade,
+      sheetCode: nextSheetCode,
+    };
+    await saveCustomPlan(updated);
+    setCustomPlans((prev) => prev.map((p) => (p.id === planId ? updated : p)));
+  };
+
+  const handleMovePlan = async (planId: string, targetProjectId: string) => {
+    const existing = customPlans.find((p) => p.id === planId);
+    if (!existing || existing.projectId === targetProjectId) return;
+
+    const updated: CustomPlanDeck = {
+      ...existing,
+      projectId: targetProjectId,
+    };
+    await saveCustomPlan(updated);
+    const nextPlans = customPlans.map((p) => (p.id === planId ? updated : p));
+    setCustomPlans(nextPlans);
+
+    if (activeSource.kind === 'custom' && activeSource.planId === planId) {
+      const remainingInCurrentProject = nextPlans.filter((p) => p.projectId === activeProjectId);
+      if (remainingInCurrentProject.length > 0) {
+        const nextPlan = remainingInCurrentProject[0];
+        const nextMode: GameMode = mode === 'rapido' ? 'identificar' : mode;
+        setActiveSource({ kind: 'custom', planId: nextPlan.id });
+        resetRoundWithItems(nextPlan.callouts, nextMode, nextMode === 'identificar');
+      } else {
+        setActiveSource({ kind: 'custom', planId: '' });
+        resetRoundWithItems([], 'identificar', false);
+      }
+    }
+  };
+
+  const handlePlanRecropped = (updated: CustomPlanDeck) => {
+    setCustomPlans((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+    setRecropPlanId(null);
+
+    if (activeSource.kind === 'custom' && activeSource.planId === updated.id) {
+      setFlashcardItemId(null);
+      setDefinitionItemId(null);
+      const nextMode: GameMode = mode === 'rapido' ? 'identificar' : mode;
+      resetRoundWithItems(updated.callouts, nextMode, nextMode === 'identificar');
     }
   };
 
@@ -892,6 +1004,11 @@ export default function App() {
         return updated;
       });
     }
+  }, []);
+
+  const handleChangeShowZoomControls = useCallback((show: boolean) => {
+    saveShowZoomControls(show);
+    setShowZoomControls(show);
   }, []);
 
   const handleCycleRegion = useCallback(() => {
@@ -1438,10 +1555,10 @@ export default function App() {
               </button>
 
               {showProjectMenu && (
-                <div className="absolute left-0 top-full mt-1.5 w-[min(20rem,calc(100vw-1.25rem))] rounded-md border border-[#cbd5e1] bg-white shadow-xl z-40 overflow-hidden">
+                <div className="fixed left-3 right-3 top-[54px] max-w-sm mx-auto sm:mx-0 sm:max-w-none sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-1.5 sm:w-80 rounded-md border border-[#cbd5e1] bg-white shadow-xl z-40 overflow-hidden">
                   {/* Top Bar: Your Projects + Start New Project */}
-                  <div className="px-3 py-2 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between gap-2">
-                    <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#475569]">
+                  <div className="px-3 py-2 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between gap-2 min-w-0">
+                    <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#475569] truncate">
                       {copy.nav.yourProjects}
                     </span>
                     {!creatingProjectInMenu && (
@@ -1451,9 +1568,9 @@ export default function App() {
                           setCreatingProjectInMenu(true);
                           setNewProjectNameInMenu('');
                         }}
-                        className="inline-flex items-center gap-1 font-mono-tech text-[11px] font-bold text-[#0d9488] hover:text-[#0f766e] hover:underline whitespace-nowrap"
+                        className="inline-flex items-center gap-1 font-mono-tech text-[11px] font-bold text-[#0d9488] hover:text-[#0f766e] hover:underline whitespace-nowrap shrink-0"
                       >
-                        <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                        <FolderPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>+ {copy.nav.startNewProject}</span>
                       </button>
                     )}
@@ -1576,8 +1693,8 @@ export default function App() {
                     </ul>
                   )}
 
-                  {/* Pinned Built-In Practice Project at Bottom */}
-                  <div className="border-t border-[#cbd5e1] bg-[#f8fafc] p-1.5">
+                  {/* Pinned Built-In Practice Project + Manage Projects & Plans Footer */}
+                  <div className="border-t border-[#cbd5e1] bg-[#f8fafc] p-1.5 space-y-1">
                     <button
                       type="button"
                       onClick={() => handleSelectProject(PRACTICE_PROJECT_ID)}
@@ -1606,6 +1723,23 @@ export default function App() {
                       {isPracticeProject && (
                         <Check className="w-3.5 h-3.5 text-[#5eead4] shrink-0" aria-hidden="true" />
                       )}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowProjectMenu(false);
+                        setCreatingProjectInMenu(false);
+                        setShowManageProjectsModal(true);
+                      }}
+                      className="w-full min-h-[34px] flex items-center justify-center gap-1.5 rounded border border-[#cbd5e1] bg-white px-2.5 py-1.5 font-mono-tech text-[11px] font-bold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] transition"
+                    >
+                      <FolderCog className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>
+                        {interfaceLang === 'es'
+                          ? 'Gestionar proyectos y planos'
+                          : 'Manage Projects & Plans'}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -1770,7 +1904,7 @@ export default function App() {
               <div className="flex items-center justify-end gap-2 sm:gap-3 font-mono-tech text-xs text-[#334155] tabular-nums">
                 {mode === 'estudio' ? (
                   <div className="flex items-center gap-2 text-[#475569] min-w-0">
-                    <span className="font-bold text-[#0f172a] truncate max-w-[160px] sm:max-w-xs">
+                    <span className="font-bold text-[#0f172a] truncate max-w-[140px] sm:max-w-xs">
                       {activeSheetNumber} · {activeSheetTitle}
                     </span>
                     <span aria-hidden="true">·</span>
@@ -1778,6 +1912,21 @@ export default function App() {
                       {activeItems.length}{' '}
                       {isCustomActive ? copy.nav.labelUnitPlural : copy.nav.partUnitPlural}
                     </span>
+                    {isCustomActive && activeCustomPlan && (
+                      <button
+                        type="button"
+                        onClick={() => setRecropPlanId(activeCustomPlan.id)}
+                        title={
+                          interfaceLang === 'es'
+                            ? 'Recortar plano guardado'
+                            : 'Re-crop saved plan'
+                        }
+                        className="min-h-[28px] px-2 inline-flex items-center gap-1 rounded border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] text-[11px] font-bold hover:bg-[#ccfbf1] active:scale-[0.97] transition whitespace-nowrap shrink-0"
+                      >
+                        <Crop className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{interfaceLang === 'es' ? 'Recortar' : 'Crop'}</span>
+                      </button>
+                    )}
                   </div>
                 ) : (
                   <>
@@ -1961,11 +2110,15 @@ export default function App() {
             feedback={canvasFeedback}
             missedCounts={missedCountsMap}
             disabled={roundEnded}
+            showZoomControls={showZoomControls}
             labelWord={copy.prompt.labelWord}
             wrongLabel={copy.prompt.wrongBadge}
             onPreviewCallout={handlePreviewItem}
             onConfirmCallout={handleConfirmItem}
-            onInspectRevealed={(callout) => setFlashcardItemId(callout.id)}
+            onInspectRevealed={(callout) => {
+              if (progressRef.current.sfxEnabled) playTapSound();
+              setFlashcardItemId(callout.id);
+            }}
           />
         ) : (
           <div className="flex-1 min-h-0 cad-paper-bg flex flex-col items-center justify-center p-6 text-center gap-3">
@@ -2004,10 +2157,15 @@ export default function App() {
           feedback={canvasFeedback}
           missedCounts={missedCountsMap}
           disabled={roundEnded || (mode === 'rapido' && !rapidoRunning)}
+          showZoomControls={showZoomControls}
           pointWord={copy.prompt.pointWord}
           wrongLabel={copy.prompt.wrongBadge}
           onPreviewHotspot={handlePreviewItem}
           onConfirmHotspot={handleConfirmItem}
+          onInspectRevealed={(hotspot) => {
+            if (progressRef.current.sfxEnabled) playTapSound();
+            setFlashcardItemId(hotspot.id);
+          }}
         />
       )}
 
@@ -2662,6 +2820,36 @@ export default function App() {
         />
       )}
 
+      {showManageProjectsModal && (
+        <ManageProjectsModal
+          projects={projects}
+          customPlans={customPlans}
+          sheetMastery={sheetMastery}
+          activeProjectId={activeProjectId}
+          interfaceLang={interfaceLang}
+          onCreateProject={handleCreateProject}
+          onRenameProject={handleRenameProject}
+          onDeleteProject={handleDeleteProject}
+          onUpdatePlanMeta={handleUpdatePlanMeta}
+          onMovePlan={handleMovePlan}
+          onDeletePlan={handleDeleteCustomPlan}
+          onOpenRecrop={(plan) => setRecropPlanId(plan.id)}
+          onSelectPlan={(plan) => handleSelectCustomPlan(plan)}
+          onClose={() => setShowManageProjectsModal(false)}
+        />
+      )}
+
+      {recropPlan && (
+        <RecropPlanModal
+          plan={recropPlan}
+          hasApiKey={hasApiKey}
+          interfaceLang={interfaceLang}
+          onOpenSettings={() => setShowSettingsModal(true)}
+          onPlanUpdated={handlePlanRecropped}
+          onClose={() => setRecropPlanId(null)}
+        />
+      )}
+
       {showSettingsModal && (
         <SettingsModal
           direction={direction}
@@ -2671,6 +2859,7 @@ export default function App() {
           includeEspana={includeEspana}
           definitionLang={definitionLang}
           autoReadDefinitions={progress.autoReadDefinitions}
+          showZoomControls={showZoomControls}
           onChangeDirection={handleChangeDirection}
           onChangeInterfaceLang={handleChangeInterfaceLang}
           onChangeBilingualQuizStyle={handleChangeBilingualQuizStyle}
@@ -2678,6 +2867,7 @@ export default function App() {
           onChangeIncludeEspana={handleChangeIncludeEspana}
           onChangeDefinitionLang={handleChangeDefinitionLang}
           onChangeAutoReadDefinitions={handleChangeAutoReadDefinitions}
+          onChangeShowZoomControls={handleChangeShowZoomControls}
           onBackupRestored={handleBackupRestored}
           onKeyChanged={(ready) => setHasApiKey(ready)}
           onClose={() => setShowSettingsModal(false)}

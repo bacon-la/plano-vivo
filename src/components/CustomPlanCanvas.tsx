@@ -25,6 +25,7 @@ interface CustomPlanCanvasProps {
   feedback: CanvasFeedback | null;
   missedCounts: Record<string, number>;
   disabled?: boolean;
+  showZoomControls?: boolean;
   labelWord?: string;
   wrongLabel?: string;
   onPreviewCallout: (callout: CustomPlanCallout) => void;
@@ -35,7 +36,8 @@ interface CustomPlanCanvasProps {
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3.5;
 const HOLD_DURATION_MS = 600;
-const DRAG_CANCEL_THRESHOLD_PX = 10;
+const INSPECT_HOLD_DURATION_MS = 450;
+const DRAG_CANCEL_THRESHOLD_PX = 8;
 
 interface PointerPoint {
   x: number;
@@ -281,6 +283,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
   feedback,
   missedCounts,
   disabled = false,
+  showZoomControls = true,
   labelWord = 'Etiqueta',
   wrongLabel = 'ERROR',
   onPreviewCallout,
@@ -299,6 +302,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
   transformRef.current = transform;
 
   const [holdingId, setHoldingId] = useState<string | null>(null);
+  const [holdingKind, setHoldingKind] = useState<'confirm' | 'inspect' | null>(null);
   const [holdProgress, setHoldProgress] = useState(0);
 
   const pointersRef = useRef<Map<number, PointerPoint>>(new Map());
@@ -320,12 +324,12 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
   } | null>(null);
 
   const holdStateRef = useRef<{
+    kind: 'confirm' | 'inspect' | 'study-tap';
     callout: CustomPlanCallout;
     pointerId: number;
     startX: number;
     startY: number;
     startTime: number;
-    wasAlreadyAimed: boolean;
     rafId: number | null;
     completed: boolean;
   } | null>(null);
@@ -354,6 +358,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
     }
     holdStateRef.current = null;
     setHoldingId(null);
+    setHoldingKind(null);
     setHoldProgress(0);
   }, []);
 
@@ -387,21 +392,23 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
 
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    if (pointersRef.current.size === 2) {
+    if (pointersRef.current.size >= 2) {
       cancelHold();
       panStartRef.current = null;
-      const pts = Array.from(pointersRef.current.values());
-      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
-      const midX = (pts[0].x + pts[1].x) / 2;
-      const midY = (pts[0].y + pts[1].y) / 2;
-      pinchStartRef.current = {
-        dist,
-        midX,
-        midY,
-        scale: transformRef.current.scale,
-        tx: transformRef.current.tx,
-        ty: transformRef.current.ty,
-      };
+      if (pointersRef.current.size === 2) {
+        const pts = Array.from(pointersRef.current.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        pinchStartRef.current = {
+          dist,
+          midX,
+          midY,
+          scale: transformRef.current.scale,
+          tx: transformRef.current.tx,
+          ty: transformRef.current.ty,
+        };
+      }
     } else if (pointersRef.current.size === 1) {
       pinchStartRef.current = null;
       panStartRef.current = {
@@ -474,9 +481,11 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
 
     const hold = holdStateRef.current;
     if (hold && hold.pointerId === e.pointerId) {
+      const isCleanPointerUp = e.type === 'pointerup';
       const wasQuickTapInStudy =
+        isCleanPointerUp &&
+        hold.kind === 'study-tap' &&
         mode === 'estudio' &&
-        hold.wasAlreadyAimed &&
         !hold.completed &&
         Math.hypot(e.clientX - hold.startX, e.clientY - hold.startY) <= DRAG_CANCEL_THRESHOLD_PX;
       const tappedCallout = hold.callout;
@@ -532,31 +541,79 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (pointersRef.current.size >= 1) return;
 
-    // Tapping an already-revealed callout in Quiz mode opens its full Flashcard/Onboarding modal
-    if (mode === 'identificar' && foundIds.has(callout.id) && onInspectRevealed) {
-      e.stopPropagation();
-      cancelHold();
-      onInspectRevealed(callout);
+    cancelHold();
+
+    // Study mode: single tap opens Flashcard modal on clean pointerup (ignored if dragged > 8px)
+    if (mode === 'estudio') {
+      holdStateRef.current = {
+        kind: 'study-tap',
+        callout,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime: performance.now(),
+        rafId: null,
+        completed: false,
+      };
       return;
     }
 
-    const wasAlreadyAimed = aimedId === callout.id;
+    // Quiz mode on already-revealed green box: ignore quick taps; require ~450ms long press to inspect
+    if (mode === 'identificar' && foundIds.has(callout.id)) {
+      if (!onInspectRevealed) return;
+      const startTime = performance.now();
+      const state = {
+        kind: 'inspect' as const,
+        callout,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime,
+        rafId: null as number | null,
+        completed: false,
+      };
+      holdStateRef.current = state;
+      setHoldingId(callout.id);
+      setHoldingKind('inspect');
+      setHoldProgress(0);
+
+      const tick = (now: number) => {
+        const current = holdStateRef.current;
+        if (!current || current !== state) return;
+        const elapsed = now - current.startTime;
+        const pct = Math.min(1, elapsed / INSPECT_HOLD_DURATION_MS);
+        setHoldProgress(pct);
+        if (pct >= 1) {
+          current.completed = true;
+          pointersRef.current.clear();
+          panStartRef.current = null;
+          pinchStartRef.current = null;
+          cancelHold();
+          onInspectRevealed(callout);
+          return;
+        }
+        current.rafId = window.requestAnimationFrame(tick);
+      };
+      state.rafId = window.requestAnimationFrame(tick);
+      return;
+    }
+
     onPreviewCallout(callout);
 
-    cancelHold();
     const startTime = performance.now();
     const state = {
+      kind: 'confirm' as const,
       callout,
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       startTime,
-      wasAlreadyAimed,
       rafId: null as number | null,
       completed: false,
     };
     holdStateRef.current = state;
     setHoldingId(callout.id);
+    setHoldingKind('confirm');
     setHoldProgress(0);
 
     const tick = (now: number) => {
@@ -567,6 +624,9 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
       setHoldProgress(pct);
       if (pct >= 1) {
         current.completed = true;
+        pointersRef.current.clear();
+        panStartRef.current = null;
+        pinchStartRef.current = null;
         cancelHold();
         onConfirmCallout(callout);
         return;
@@ -580,6 +640,10 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
     if (disabled) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      if (mode === 'estudio') {
+        onConfirmCallout(callout);
+        return;
+      }
       if (mode === 'identificar' && foundIds.has(callout.id) && onInspectRevealed) {
         onInspectRevealed(callout);
         return;
@@ -626,8 +690,9 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
       onPointerCancel={handleContainerPointerUpOrCancel}
       onPointerLeave={handleContainerPointerUpOrCancel}
       onWheel={handleWheel}
+      onContextMenu={(e) => e.preventDefault()}
       style={{ touchAction: 'none' }}
-      className={`relative flex-1 min-h-0 w-full bg-white md:cad-paper-bg overflow-hidden flex items-center justify-center px-0 py-0 mx-0 border-x-0 rounded-none md:p-3 lg:p-4 select-none ${
+      className={`relative flex-1 min-h-0 w-full bg-white md:cad-paper-bg overflow-hidden flex items-center justify-center px-0 py-0 mx-0 border-x-0 rounded-none md:p-3 lg:p-4 select-none [-webkit-touch-callout:none] ${
         isZoomed ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
     >
@@ -698,7 +763,8 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
             ].map((callout) => {
               const r = getBoxRect(callout);
               const isAimed = aimedId === callout.id;
-              const isHolding = holdingId === callout.id;
+              const isConfirmHolding = holdingId === callout.id && holdingKind === 'confirm';
+              const isInspectHolding = holdingId === callout.id && holdingKind === 'inspect';
               const isFound = mode === 'identificar' && foundIds.has(callout.id);
               const isCorrectFlash = lastCorrectId === callout.id;
               const isAmberFlash = flashTargetId === callout.id;
@@ -708,7 +774,9 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
               // Mask fill: 100% opaque white while hidden; 100% opaque light-green (#ecfdf5) when solved
               // so the original English scan text underneath is completely hidden
               const maskFill = isFound
-                ? '#ecfdf5'
+                ? isInspectHolding
+                  ? '#d1fae5'
+                  : '#ecfdf5'
                 : isAmberFlash
                   ? '#fef3c7'
                   : isWrong
@@ -722,12 +790,19 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                 : isWrong
                   ? '#dc2626'
                   : isFound
-                    ? '#16a34a'
+                    ? isInspectHolding
+                      ? '#059669'
+                      : '#16a34a'
                     : isAimed
                       ? '#0d9488'
                       : '#64748b';
 
-              const strokeWidth = (isAimed || isAmberFlash || isWrong || isFound ? 2.2 : 1.4) * uiScale;
+              const strokeWidth =
+                (isInspectHolding
+                  ? 2.8
+                  : isAimed || isAmberFlash || isWrong || isFound
+                    ? 2.2
+                    : 1.4) * uiScale;
               const isDashed = !isFound && !isAimed && !isAmberFlash && !isWrong;
 
               const ringR = 24 * uiScale;
@@ -756,6 +831,11 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                   )
                 : null;
 
+              const inspectScaleTransform =
+                isInspectHolding && revealLayout
+                  ? `translate(${revealLayout.cx} ${revealLayout.cy}) scale(1.025) translate(${-revealLayout.cx} ${-revealLayout.cy})`
+                  : undefined;
+
               return (
                 <g
                   key={callout.id}
@@ -772,16 +852,34 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                   }
                   onPointerDown={(e) => handleCalloutPointerDown(e, callout)}
                   onKeyDown={(e) => handleCalloutKeyDown(e, callout)}
+                  onContextMenu={(e) => e.preventDefault()}
+                  transform={inspectScaleTransform}
                   className={`${disabled ? 'cursor-default' : 'cursor-pointer'} outline-none group`}
                 >
-                  {/* Generous invisible hit pad around small callouts */}
+                  {/* Generous invisible hit pad around unrevealed callouts; tight box on revealed ones so neighbors stay easy to tap */}
                   <rect
-                    x={(revealLayout ? revealLayout.x : r.x) - hitPad}
-                    y={(revealLayout ? revealLayout.y : r.y) - hitPad}
-                    width={(revealLayout ? revealLayout.w : r.w) + hitPad * 2}
-                    height={(revealLayout ? revealLayout.h : r.h) + hitPad * 2}
+                    x={(revealLayout ? revealLayout.x : r.x) - (isFound ? 0 : hitPad)}
+                    y={(revealLayout ? revealLayout.y : r.y) - (isFound ? 0 : hitPad)}
+                    width={(revealLayout ? revealLayout.w : r.w) + (isFound ? 0 : hitPad * 2)}
+                    height={(revealLayout ? revealLayout.h : r.h) + (isFound ? 0 : hitPad * 2)}
                     fill="transparent"
                   />
+
+                  {/* Subtle emerald outer highlight ring while long-pressing a revealed green box */}
+                  {isInspectHolding && revealLayout && (
+                    <rect
+                      x={revealLayout.x - 3.5 * uiScale}
+                      y={revealLayout.y - 3.5 * uiScale}
+                      width={revealLayout.w + 7 * uiScale}
+                      height={revealLayout.h + 7 * uiScale}
+                      rx={5.5 * uiScale}
+                      fill="none"
+                      stroke="#10b981"
+                      strokeOpacity={0.75}
+                      strokeWidth={2.2 * uiScale}
+                      className="pointer-events-none"
+                    />
+                  )}
 
                   {/* 100% opaque white mask while hidden, or 100% opaque light-green translation box when solved */}
                   <rect
@@ -807,8 +905,21 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                     }
                   />
 
+                  {/* Subtle 450ms hold progress bar along bottom edge of revealed green box */}
+                  {isInspectHolding && revealLayout && (
+                    <rect
+                      x={revealLayout.x + 1.5 * uiScale}
+                      y={revealLayout.y + revealLayout.h - 4.2 * uiScale}
+                      width={Math.max(0, (revealLayout.w - 3 * uiScale) * holdProgress)}
+                      height={3 * uiScale}
+                      rx={1.5 * uiScale}
+                      fill="#059669"
+                      className="pointer-events-none"
+                    />
+                  )}
+
                   {/* Pulsing Teal selection frame when aimed */}
-                  {isAimed && !isHolding && !isFound && (
+                  {isAimed && !isConfirmHolding && !isFound && (
                     <rect
                       x={r.x - 4 * uiScale}
                       y={r.y - 4 * uiScale}
@@ -957,7 +1068,7 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
                   )}
 
                   {/* 600ms Press-and-Hold Radial Progress Ring (Teal) */}
-                  {isHolding && (
+                  {isConfirmHolding && (
                     <g aria-hidden="true" className="pointer-events-none">
                       <circle
                         cx={r.cx}
@@ -1070,53 +1181,55 @@ export const CustomPlanCanvas: React.FC<CustomPlanCanvasProps> = ({
         </svg>
       </div>
 
-      {/* Compact Floating Zoom Controls (CAD Paper Style) */}
-      <div
-        onPointerDown={(e) => e.stopPropagation()}
-        onWheel={(e) => e.stopPropagation()}
-        aria-label="Controles de zoom del plano"
-        className="absolute bottom-3.5 right-2.5 md:bottom-4 md:right-4 z-10 flex items-center gap-0.5 rounded-md border border-[#cbd5e1] bg-white/95 p-1 shadow-md backdrop-blur-xs"
-      >
-        <button
-          type="button"
-          onClick={() => zoomBy(-0.5)}
-          disabled={transform.scale <= MIN_ZOOM + 0.01}
-          aria-label="Alejar plano"
-          title="Alejar"
-          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.96] transition"
+      {/* Slim Low-Profile Floating Zoom Pill (CAD Paper Style, optional) */}
+      {showZoomControls && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
+          aria-label="Controles de zoom del plano"
+          className="absolute bottom-2.5 right-2.5 md:bottom-3.5 md:right-3.5 z-10 inline-flex h-8 sm:h-9 items-center gap-0.5 rounded-full border border-[#cbd5e1]/90 bg-white/90 px-1.5 py-0.5 shadow-xs backdrop-blur-sm"
         >
-          <Minus className="w-4 h-4" aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            onClick={() => zoomBy(-0.5)}
+            disabled={transform.scale <= MIN_ZOOM + 0.01}
+            aria-label="Alejar plano"
+            title="Alejar"
+            className="h-7 w-7 sm:h-7.5 sm:w-7.5 flex items-center justify-center rounded-full text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.95] transition"
+          >
+            <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
 
-        <span
-          aria-live="polite"
-          className="font-mono-tech text-[11px] font-bold text-[#0f172a] px-1.5 min-w-[38px] text-center select-none"
-        >
-          {transform.scale.toFixed(1)}×
-        </span>
+          <span
+            aria-live="polite"
+            className="font-mono-tech text-[10px] sm:text-[11px] font-bold text-[#0f172a] px-1 min-w-[30px] text-center select-none tabular-nums"
+          >
+            {transform.scale.toFixed(1)}×
+          </span>
 
-        <button
-          type="button"
-          onClick={() => zoomBy(0.5)}
-          disabled={transform.scale >= MAX_ZOOM - 0.01}
-          aria-label="Acercar plano"
-          title="Acercar"
-          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.96] transition"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            onClick={() => zoomBy(0.5)}
+            disabled={transform.scale >= MAX_ZOOM - 0.01}
+            aria-label="Acercar plano"
+            title="Acercar"
+            className="h-7 w-7 sm:h-7.5 sm:w-7.5 flex items-center justify-center rounded-full text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.95] transition"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
 
-        <button
-          type="button"
-          onClick={resetZoom}
-          disabled={!isZoomed}
-          aria-label="Restablecer zoom y encuadre"
-          title="Ajustar a pantalla"
-          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded border-l border-[#e2e8f0] text-[#0284c7] hover:bg-[#f1f5f9] disabled:text-[#cbd5e1] disabled:hover:bg-transparent active:scale-[0.96] transition"
-        >
-          <Maximize2 className="w-4 h-4" aria-hidden="true" />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={resetZoom}
+            disabled={!isZoomed}
+            aria-label="Restablecer zoom y encuadre"
+            title="Ajustar a pantalla"
+            className="h-7 w-7 sm:h-7.5 sm:w-7.5 flex items-center justify-center rounded-full border-l border-[#e2e8f0] pl-0.5 text-[#0284c7] hover:bg-[#f1f5f9] disabled:text-[#cbd5e1] disabled:hover:bg-transparent active:scale-[0.95] transition"
+          >
+            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };

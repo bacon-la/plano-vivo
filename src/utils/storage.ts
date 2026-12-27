@@ -13,6 +13,7 @@ const DIRECTION_STORAGE_KEY = 'planovivo_direction';
 const MASTERY_STORAGE_KEY = 'planovivo_mastery';
 const ACTIVE_PROJECT_STORAGE_KEY = 'planovivo_active_project';
 const INCLUDE_ESPANA_STORAGE_KEY = 'planovivo_include_espana';
+const SHOW_ZOOM_CONTROLS_STORAGE_KEY = 'planovivo_show_zoom_controls';
 
 function normalizeDirection(raw: string | null): LearningDirection | null {
   if (!raw) return null;
@@ -86,6 +87,25 @@ export function saveIncludeEspana(enabled: boolean): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(INCLUDE_ESPANA_STORAGE_KEY, enabled ? 'true' : 'false');
+  } catch {
+    // Ignore quota errors in private browsing modes
+  }
+}
+
+export function loadShowZoomControls(): boolean {
+  if (typeof window === 'undefined') return true;
+  try {
+    const raw = window.localStorage.getItem(SHOW_ZOOM_CONTROLS_STORAGE_KEY);
+    return raw === null ? true : raw !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function saveShowZoomControls(show: boolean): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SHOW_ZOOM_CONTROLS_STORAGE_KEY, show ? 'true' : 'false');
   } catch {
     // Ignore quota errors in private browsing modes
   }

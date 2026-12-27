@@ -17,6 +17,7 @@ import {
   Upload,
   Volume2,
   X,
+  ZoomIn,
 } from 'lucide-react';
 import {
   REGION_META,
@@ -43,6 +44,7 @@ interface SettingsModalProps {
   includeEspana: boolean;
   definitionLang: DefinitionLang;
   autoReadDefinitions: boolean;
+  showZoomControls: boolean;
   onChangeInterfaceLang: (lang: InterfaceLang) => void;
   onChangeDirection: (direction: LearningDirection) => void;
   onChangeBilingualQuizStyle: (style: BilingualQuizStyle) => void;
@@ -50,6 +52,7 @@ interface SettingsModalProps {
   onChangeIncludeEspana: (enabled: boolean) => void;
   onChangeDefinitionLang: (lang: DefinitionLang) => void;
   onChangeAutoReadDefinitions: (enabled: boolean) => void;
+  onChangeShowZoomControls: (show: boolean) => void;
   onBackupRestored?: (data: {
     projects: UserProject[];
     plans: CustomPlanDeck[];
@@ -111,6 +114,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   includeEspana,
   definitionLang,
   autoReadDefinitions,
+  showZoomControls,
   onChangeInterfaceLang,
   onChangeDirection,
   onChangeBilingualQuizStyle,
@@ -118,6 +122,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onChangeIncludeEspana,
   onChangeDefinitionLang,
   onChangeAutoReadDefinitions,
+  onChangeShowZoomControls,
   onBackupRestored,
   onClose,
   onKeyChanged,
@@ -623,6 +628,41 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   aria-hidden="true"
                   className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
                     autoReadDefinitions ? 'translate-x-5' : 'translate-x-0'
+                  }`}
+                />
+              </button>
+            </div>
+
+            {/* Show Manual Zoom Buttons Toggle */}
+            <div className="mt-2.5 flex items-center justify-between gap-3 rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-3.5 py-3">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <ZoomIn className="w-4 h-4 text-[#0d9488] mt-0.5 shrink-0" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                    {isEsMenu ? 'Mostrar botones de zoom' : 'Show manual zoom buttons'}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-[#475569] leading-snug">
+                    {isEsMenu
+                      ? 'Oculta la barra flotante − / + para dejar el plano despejado. Pellizcar para hacer zoom y mover siempre funcionan.'
+                      : 'Hide the floating − / + zoom pill for an unobstructed blueprint. Pinch-to-zoom and pan always stay active.'}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                role="switch"
+                aria-checked={showZoomControls}
+                aria-label={isEsMenu ? 'Mostrar botones de zoom' : 'Show manual zoom buttons'}
+                onClick={() => onChangeShowZoomControls(!showZoomControls)}
+                className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 ${
+                  showZoomControls ? 'bg-[#0d9488]' : 'bg-[#cbd5e1]'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                    showZoomControls ? 'translate-x-5' : 'translate-x-0'
                   }`}
                 />
               </button>

@@ -155,6 +155,37 @@ export async function createProject(name: string): Promise<UserProject> {
   return project;
 }
 
+export async function renameProject(
+  projectId: string,
+  newName: string
+): Promise<UserProject | null> {
+  const cleaned = newName.trim().slice(0, 60);
+  if (!cleaned || projectId === PRACTICE_PROJECT_ID) return null;
+  const db = await openDb();
+  return new Promise<UserProject | null>((resolve, reject) => {
+    const tx = db.transaction(PROJECTS_STORE, 'readwrite');
+    const store = tx.objectStore(PROJECTS_STORE);
+    const getReq = store.get(projectId);
+
+    getReq.onsuccess = () => {
+      const existing = getReq.result as UserProject | undefined;
+      if (!existing) {
+        resolve(null);
+        return;
+      }
+      const updated: UserProject = {
+        ...existing,
+        name: cleaned,
+      };
+      store.put(updated);
+      tx.oncomplete = () => resolve(updated);
+    };
+
+    getReq.onerror = () => reject(getReq.error ?? new Error('Error al renombrar el proyecto.'));
+    tx.onerror = () => reject(tx.error ?? new Error('Error al guardar el nombre del proyecto.'));
+  });
+}
+
 export async function ensureDefaultCustomProject(defaultName = 'My Plans'): Promise<UserProject> {
   const existing = await getAllProjects();
   const found = existing.find((p) => p.id === DEFAULT_CUSTOM_PROJECT_ID);

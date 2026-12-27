@@ -32,16 +32,19 @@ interface BlueprintCanvasProps {
   feedback: CanvasFeedback | null;
   missedCounts: Record<string, number>;
   disabled?: boolean;
+  showZoomControls?: boolean;
   pointWord?: string;
   wrongLabel?: string;
   onPreviewHotspot: (hotspot: BlueprintHotspot) => void;
   onConfirmHotspot: (hotspot: BlueprintHotspot) => void;
+  onInspectRevealed?: (hotspot: BlueprintHotspot) => void;
 }
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 3.5;
 const HOLD_DURATION_MS = 600;
-const DRAG_CANCEL_THRESHOLD_PX = 10;
+const INSPECT_HOLD_DURATION_MS = 450;
+const DRAG_CANCEL_THRESHOLD_PX = 8;
 
 interface PointerPoint {
   x: number;
@@ -67,10 +70,12 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
   feedback,
   missedCounts,
   disabled = false,
+  showZoomControls = true,
   pointWord = 'Punto',
   wrongLabel = 'ERROR',
   onPreviewHotspot,
   onConfirmHotspot,
+  onInspectRevealed,
 }) => {
   const { viewBoxWidth: vw, viewBoxHeight: vh } = level;
 
@@ -81,6 +86,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
 
   // Press-and-hold radial progress state (0..1)
   const [holdingId, setHoldingId] = useState<string | null>(null);
+  const [holdingKind, setHoldingKind] = useState<'confirm' | 'inspect' | null>(null);
   const [holdProgress, setHoldProgress] = useState(0);
 
   const pointersRef = useRef<Map<number, PointerPoint>>(new Map());
@@ -102,12 +108,12 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
   } | null>(null);
 
   const holdStateRef = useRef<{
+    kind: 'confirm' | 'inspect' | 'study-tap';
     hotspot: BlueprintHotspot;
     pointerId: number;
     startX: number;
     startY: number;
     startTime: number;
-    wasAlreadyAimed: boolean;
     rafId: number | null;
     completed: boolean;
   } | null>(null);
@@ -136,6 +142,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
     }
     holdStateRef.current = null;
     setHoldingId(null);
+    setHoldingKind(null);
     setHoldProgress(0);
   }, []);
 
@@ -172,22 +179,24 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
 
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
-    if (pointersRef.current.size === 2) {
+    if (pointersRef.current.size >= 2) {
       // Transition cleanly into two-finger pinch zoom; cancel any hotspot hold without penalty
       cancelHold();
       panStartRef.current = null;
-      const pts = Array.from(pointersRef.current.values());
-      const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
-      const midX = (pts[0].x + pts[1].x) / 2;
-      const midY = (pts[0].y + pts[1].y) / 2;
-      pinchStartRef.current = {
-        dist,
-        midX,
-        midY,
-        scale: transformRef.current.scale,
-        tx: transformRef.current.tx,
-        ty: transformRef.current.ty,
-      };
+      if (pointersRef.current.size === 2) {
+        const pts = Array.from(pointersRef.current.values());
+        const dist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y) || 1;
+        const midX = (pts[0].x + pts[1].x) / 2;
+        const midY = (pts[0].y + pts[1].y) / 2;
+        pinchStartRef.current = {
+          dist,
+          midX,
+          midY,
+          scale: transformRef.current.scale,
+          tx: transformRef.current.tx,
+          ty: transformRef.current.ty,
+        };
+      }
     } else if (pointersRef.current.size === 1) {
       pinchStartRef.current = null;
       panStartRef.current = {
@@ -262,9 +271,11 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
 
     const hold = holdStateRef.current;
     if (hold && hold.pointerId === e.pointerId) {
+      const isCleanPointerUp = e.type === 'pointerup';
       const wasQuickTapInStudy =
+        isCleanPointerUp &&
+        hold.kind === 'study-tap' &&
         mode === 'estudio' &&
-        hold.wasAlreadyAimed &&
         !hold.completed &&
         Math.hypot(e.clientX - hold.startX, e.clientY - hold.startY) <= DRAG_CANCEL_THRESHOLD_PX;
       const tappedHotspot = hold.hotspot;
@@ -314,7 +325,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
     setTransform(clampTransform(nextScale, nextTx, nextTy));
   };
 
-  // Hotspot pointer down: Step 1 (instant highlight preview) + Step 2 (600ms radial hold-to-confirm)
+  // Hotspot pointer down: Study single-tap, Quiz revealed 450ms long-press inspect, or Quiz 2-step preview + 600ms confirm
   const handleHotspotPointerDown = (
     e: React.PointerEvent<SVGGElement>,
     hotspot: BlueprintHotspot
@@ -324,25 +335,81 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
     // If already pinching with 2 fingers, ignore hotspot
     if (pointersRef.current.size >= 1) return;
 
-    const wasAlreadyAimed = aimedId === hotspot.id;
+    cancelHold();
+
+    // Study mode: single tap opens Flashcard modal immediately on clean pointerup (ignored if dragged > 8px)
+    if (mode === 'estudio') {
+      holdStateRef.current = {
+        kind: 'study-tap',
+        hotspot,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime: performance.now(),
+        rafId: null,
+        completed: false,
+      };
+      return;
+    }
+
+    // Quiz mode on already-revealed green hotspot: ignore quick taps; require ~450ms long press to inspect
+    if (mode === 'identificar' && foundIds.has(hotspot.id)) {
+      if (!onInspectRevealed) return;
+      const startTime = performance.now();
+      const state = {
+        kind: 'inspect' as const,
+        hotspot,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        startTime,
+        rafId: null as number | null,
+        completed: false,
+      };
+      holdStateRef.current = state;
+      setHoldingId(hotspot.id);
+      setHoldingKind('inspect');
+      setHoldProgress(0);
+
+      const tick = (now: number) => {
+        const current = holdStateRef.current;
+        if (!current || current !== state) return;
+        const elapsed = now - current.startTime;
+        const pct = Math.min(1, elapsed / INSPECT_HOLD_DURATION_MS);
+        setHoldProgress(pct);
+        if (pct >= 1) {
+          current.completed = true;
+          pointersRef.current.clear();
+          panStartRef.current = null;
+          pinchStartRef.current = null;
+          cancelHold();
+          onInspectRevealed(hotspot);
+          return;
+        }
+        current.rafId = window.requestAnimationFrame(tick);
+      };
+      state.rafId = window.requestAnimationFrame(tick);
+      return;
+    }
+
     // Step 1: Immediately aim / highlight preview without submitting
     onPreviewHotspot(hotspot);
 
     // Step 2: Start 600ms press-and-hold radial confirmation ring
-    cancelHold();
     const startTime = performance.now();
     const state = {
+      kind: 'confirm' as const,
       hotspot,
       pointerId: e.pointerId,
       startX: e.clientX,
       startY: e.clientY,
       startTime,
-      wasAlreadyAimed,
       rafId: null as number | null,
       completed: false,
     };
     holdStateRef.current = state;
     setHoldingId(hotspot.id);
+    setHoldingKind('confirm');
     setHoldProgress(0);
 
     const tick = (now: number) => {
@@ -353,6 +420,9 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
       setHoldProgress(pct);
       if (pct >= 1) {
         current.completed = true;
+        pointersRef.current.clear();
+        panStartRef.current = null;
+        pinchStartRef.current = null;
         cancelHold();
         onConfirmHotspot(hotspot);
         return;
@@ -366,6 +436,14 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
     if (disabled) return;
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
+      if (mode === 'estudio') {
+        onConfirmHotspot(hotspot);
+        return;
+      }
+      if (mode === 'identificar' && foundIds.has(hotspot.id) && onInspectRevealed) {
+        onInspectRevealed(hotspot);
+        return;
+      }
       if (aimedId === hotspot.id) {
         onConfirmHotspot(hotspot);
       } else {
@@ -404,8 +482,9 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
       onPointerCancel={handleContainerPointerUpOrCancel}
       onPointerLeave={handleContainerPointerUpOrCancel}
       onWheel={handleWheel}
+      onContextMenu={(e) => e.preventDefault()}
       style={{ touchAction: 'none' }}
-      className={`relative flex-1 min-h-0 w-full bg-white md:cad-paper-bg overflow-hidden flex items-center justify-center px-0 py-0 mx-0 border-x-0 rounded-none md:p-3 lg:p-4 select-none ${
+      className={`relative flex-1 min-h-0 w-full bg-white md:cad-paper-bg overflow-hidden flex items-center justify-center px-0 py-0 mx-0 border-x-0 rounded-none md:p-3 lg:p-4 select-none [-webkit-touch-callout:none] ${
         isZoomed ? 'cursor-grab active:cursor-grabbing' : ''
       }`}
     >
@@ -661,7 +740,8 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
             {level.hotspots.map((hotspot) => {
               const { cx, cy, hitR } = getCoords(hotspot);
               const isAimed = aimedId === hotspot.id;
-              const isHolding = holdingId === hotspot.id;
+              const isConfirmHolding = holdingId === hotspot.id && holdingKind === 'confirm';
+              const isInspectHolding = holdingId === hotspot.id && holdingKind === 'inspect';
               const isFound = mode === 'identificar' && foundIds.has(hotspot.id);
               const isCorrectFlash = lastCorrectId === hotspot.id;
               const isAmberFlash = flashTargetId === hotspot.id;
@@ -677,7 +757,9 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                     : isAimed
                       ? '#0d9488'
                       : isFound
-                        ? '#16a34a'
+                        ? isInspectHolding
+                          ? '#059669'
+                          : '#16a34a'
                         : '#0f172a';
 
               const nodeFill = isAmberFlash
@@ -689,7 +771,9 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                     : isAimed
                       ? '#0d9488'
                       : isFound
-                        ? '#dcfce7'
+                        ? isInspectHolding
+                          ? '#bbf7d0'
+                          : '#dcfce7'
                         : '#ffffff';
 
               const labelTextColor =
@@ -703,13 +787,17 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
               const ringCirc = 2 * Math.PI * ringR;
               const ringOffset = ringCirc * (1 - holdProgress);
 
+              const inspectScaleTransform = isInspectHolding
+                ? `translate(${cx} ${cy}) scale(1.07) translate(${-cx} ${-cy})`
+                : undefined;
+
               return (
                 <g
                   key={hotspot.id}
                   role="button"
                   tabIndex={disabled ? -1 : 0}
                   aria-label={
-                    mode === 'estudio'
+                    mode === 'estudio' || isFound
                       ? direction === 'bilingual' || direction === 'plan-reading'
                         ? getTargetTerm(hotspot, direction, region)
                         : `${getTargetTerm(hotspot, direction, region)} (${
@@ -719,25 +807,28 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                   }
                   onPointerDown={(e) => handleHotspotPointerDown(e, hotspot)}
                   onKeyDown={(e) => handleHotspotKeyDown(e, hotspot)}
+                  onContextMenu={(e) => e.preventDefault()}
+                  transform={inspectScaleTransform}
                   className={`${disabled ? 'cursor-default' : 'cursor-pointer'} outline-none group`}
                 >
-                  {/* Invisible generous hit region along the architectural member */}
-                  {hotspot.highlightPaths.map((d, i) => (
-                    <path
-                      key={`hit-path-${i}`}
-                      d={d}
-                      fill="none"
-                      stroke="transparent"
-                      strokeWidth={34 * hitScale}
-                      strokeLinecap="round"
-                    />
-                  ))}
+                  {/* Invisible generous hit region along the architectural member (unrevealed / study only) */}
+                  {!isFound &&
+                    hotspot.highlightPaths.map((d, i) => (
+                      <path
+                        key={`hit-path-${i}`}
+                        d={d}
+                        fill="none"
+                        stroke="transparent"
+                        strokeWidth={34 * hitScale}
+                        strokeLinecap="round"
+                      />
+                    ))}
 
-                  {/* Generous thumb-friendly circular touch target */}
-                  <circle cx={cx} cy={cy} r={hitR} fill="transparent" />
+                  {/* Generous thumb-friendly circular touch target (tighter on already-found nodes) */}
+                  <circle cx={cx} cy={cy} r={isFound ? 28 * uiScale : hitR} fill="transparent" />
 
                   {/* Pulsing Preview / Aim Ring (Teal) */}
-                  {isAimed && !isHolding && (
+                  {isAimed && !isConfirmHolding && !isFound && (
                     <circle
                       cx={cx}
                       cy={cy}
@@ -749,15 +840,15 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                     />
                   )}
 
-                  {/* 600ms Press-and-Hold Radial Progress Ring (Teal) */}
-                  {isHolding && (
+                  {/* 600ms Press-and-Hold Radial Progress Ring (Teal) or 450ms Inspect Ring (Emerald) */}
+                  {(isConfirmHolding || isInspectHolding) && (
                     <g aria-hidden="true">
                       <circle
                         cx={cx}
                         cy={cy}
                         r={ringR}
                         fill="none"
-                        stroke="#e2e8f0"
+                        stroke={isInspectHolding ? '#bbf7d0' : '#e2e8f0'}
                         strokeWidth={5 * uiScale}
                       />
                       <circle
@@ -765,7 +856,7 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
                         cy={cy}
                         r={ringR}
                         fill="none"
-                        stroke="#0d9488"
+                        stroke={isInspectHolding ? '#059669' : '#0d9488'}
                         strokeWidth={4 * uiScale}
                         strokeLinecap="round"
                         strokeDasharray={ringCirc}
@@ -957,53 +1048,55 @@ export const BlueprintCanvas: React.FC<BlueprintCanvasProps> = ({
         </svg>
       </div>
 
-      {/* Compact Floating Zoom Controls (CAD Paper Style) */}
-      <div
-        onPointerDown={(e) => e.stopPropagation()}
-        onWheel={(e) => e.stopPropagation()}
-        aria-label="Controles de zoom del plano"
-        className="absolute bottom-3.5 right-2.5 md:bottom-4 md:right-4 z-10 flex items-center gap-0.5 rounded-md border border-[#cbd5e1] bg-white/95 p-1 shadow-md backdrop-blur-xs"
-      >
-        <button
-          type="button"
-          onClick={() => zoomBy(-0.5)}
-          disabled={transform.scale <= MIN_ZOOM + 0.01}
-          aria-label="Alejar plano"
-          title="Alejar"
-          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.96] transition"
+      {/* Slim Low-Profile Floating Zoom Pill (CAD Paper Style, optional) */}
+      {showZoomControls && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onWheel={(e) => e.stopPropagation()}
+          aria-label="Controles de zoom del plano"
+          className="absolute bottom-2.5 right-2.5 md:bottom-3.5 md:right-3.5 z-10 inline-flex h-8 sm:h-9 items-center gap-0.5 rounded-full border border-[#cbd5e1]/90 bg-white/90 px-1.5 py-0.5 shadow-xs backdrop-blur-sm"
         >
-          <Minus className="w-4 h-4" aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            onClick={() => zoomBy(-0.5)}
+            disabled={transform.scale <= MIN_ZOOM + 0.01}
+            aria-label="Alejar plano"
+            title="Alejar"
+            className="h-7 w-7 sm:h-7.5 sm:w-7.5 flex items-center justify-center rounded-full text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.95] transition"
+          >
+            <Minus className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
 
-        <span
-          aria-live="polite"
-          className="font-mono-tech text-[11px] font-bold text-[#0f172a] px-1.5 min-w-[38px] text-center select-none"
-        >
-          {transform.scale.toFixed(1)}×
-        </span>
+          <span
+            aria-live="polite"
+            className="font-mono-tech text-[10px] sm:text-[11px] font-bold text-[#0f172a] px-1 min-w-[30px] text-center select-none tabular-nums"
+          >
+            {transform.scale.toFixed(1)}×
+          </span>
 
-        <button
-          type="button"
-          onClick={() => zoomBy(0.5)}
-          disabled={transform.scale >= MAX_ZOOM - 0.01}
-          aria-label="Acercar plano"
-          title="Acercar"
-          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.96] transition"
-        >
-          <Plus className="w-4 h-4" aria-hidden="true" />
-        </button>
+          <button
+            type="button"
+            onClick={() => zoomBy(0.5)}
+            disabled={transform.scale >= MAX_ZOOM - 0.01}
+            aria-label="Acercar plano"
+            title="Acercar"
+            className="h-7 w-7 sm:h-7.5 sm:w-7.5 flex items-center justify-center rounded-full text-[#334155] hover:bg-[#f1f5f9] hover:text-[#0f172a] disabled:opacity-35 disabled:hover:bg-transparent active:scale-[0.95] transition"
+          >
+            <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
 
-        <button
-          type="button"
-          onClick={resetZoom}
-          disabled={!isZoomed}
-          aria-label="Restablecer zoom y encuadre"
-          title="Ajustar a pantalla"
-          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded border-l border-[#e2e8f0] text-[#0284c7] hover:bg-[#f1f5f9] disabled:text-[#cbd5e1] disabled:hover:bg-transparent active:scale-[0.96] transition"
-        >
-          <Maximize2 className="w-4 h-4" aria-hidden="true" />
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={resetZoom}
+            disabled={!isZoomed}
+            aria-label="Restablecer zoom y encuadre"
+            title="Ajustar a pantalla"
+            className="h-7 w-7 sm:h-7.5 sm:w-7.5 flex items-center justify-center rounded-full border-l border-[#e2e8f0] pl-0.5 text-[#0284c7] hover:bg-[#f1f5f9] disabled:text-[#cbd5e1] disabled:hover:bg-transparent active:scale-[0.95] transition"
+          >
+            <Maximize2 className="w-3.5 h-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
     </div>
   );
 };
