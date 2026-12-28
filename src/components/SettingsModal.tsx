@@ -270,21 +270,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="settings-modal-title"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-xl sm:rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
+        className="w-[calc(100vw-1rem)] max-w-lg max-h-[92dvh] flex flex-col rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* CAD Title-Block Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 shrink-0">
+        <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 sm:px-4 shrink-0">
           <h2
             id="settings-modal-title"
-            className="font-mono-tech text-xs sm:text-sm font-bold uppercase tracking-wider text-[#0f172a]"
+            className="font-mono-tech text-sm font-bold uppercase tracking-wider text-[#0f172a]"
           >
             {isEsMenu ? 'Ajustes · PlanoVivo' : 'Settings · PlanoVivo'}
           </h2>
@@ -293,23 +293,23 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={isEsMenu ? 'Cerrar ajustes' : 'Close settings'}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#475569] hover:bg-[#e2e8f0] hover:text-[#0f172a] transition"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#334155] hover:bg-[#e2e8f0] hover:text-[#0f172a] transition"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Scrollable Consolidated Settings Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-5 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-4 space-y-3.5">
           {/* 1. INTERFACE LANGUAGE (DECOUPLED FROM QUIZ FOCUS) */}
-          <section className="space-y-2">
+          <section className="space-y-1.5">
             <div className="flex items-center gap-2">
               <Languages className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
-              <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+              <h3 className="font-mono-tech text-sm font-bold uppercase tracking-wider text-[#0f172a]">
                 {isEsMenu ? 'Idioma de la Interfaz' : 'Interface Language'}
               </h3>
             </div>
-            <p className="text-[11px] text-[#64748b] leading-snug">
+            <p className="text-sm text-[#334155] leading-snug">
               {isEsMenu
                 ? 'Controla menús, botones, comentarios y explicaciones (independiente del enfoque de práctica).'
                 : 'Controls menus, buttons, feedback, and explanations independently from Quiz Focus.'}
@@ -333,19 +333,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     role="radio"
                     aria-checked={active}
                     onClick={() => onChangeInterfaceLang(opt.id)}
-                    className={`min-h-[48px] rounded-md px-3 py-2 text-left transition ${
+                    className={`min-h-[48px] rounded-md px-2.5 py-2 text-left transition ${
                       active
                         ? 'bg-[#0d9488] text-white shadow-xs'
-                        : 'bg-white text-[#334155] border border-transparent hover:border-[#cbd5e1]'
+                        : 'bg-white text-[#0f172a] border border-transparent hover:border-[#cbd5e1]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1">
-                      <span className="font-mono-tech text-xs font-bold">{opt.label}</span>
-                      {active && <Check className="w-3.5 h-3.5 text-white shrink-0" aria-hidden="true" />}
+                      <span className="font-mono-tech text-sm sm:text-base font-bold">{opt.label}</span>
+                      {active && <Check className="w-4 h-4 text-white shrink-0" aria-hidden="true" />}
                     </div>
                     <p
-                      className={`mt-0.5 text-[10px] leading-tight ${
-                        active ? 'text-white/85' : 'text-[#64748b]'
+                      className={`mt-0.5 text-xs leading-snug ${
+                        active ? 'text-white/90' : 'text-[#334155]'
                       }`}
                     >
                       {opt.sub}
@@ -357,10 +357,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </section>
 
           {/* 2. QUIZ FOCUS (4 INDEPENDENT MODES) */}
-          <section className="space-y-2 pt-3 border-t border-[#e2e8f0]">
+          <section className="space-y-1.5 pt-2.5 border-t border-[#e2e8f0]">
             <div className="flex items-center gap-2">
               <Compass className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
-              <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+              <h3 className="font-mono-tech text-sm font-bold uppercase tracking-wider text-[#0f172a]">
                 {isEsMenu ? 'Enfoque de Práctica' : 'Quiz Focus'}
               </h3>
             </div>
@@ -378,16 +378,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     role="radio"
                     aria-checked={active}
                     onClick={() => onChangeDirection(opt.id)}
-                    className={`w-full text-left rounded-md border px-3 py-2.5 transition ${
+                    className={`w-full text-left rounded-md border px-2.5 py-2 transition ${
                       active
                         ? 'border-[#0d9488] bg-[#f0fdfa] ring-1 ring-[#0d9488]/30'
                         : 'border-[#cbd5e1] bg-white hover:border-[#94a3b8]'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0 flex-wrap">
                         <span
-                          className={`font-mono-tech text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
+                          className={`font-mono-tech text-xs font-bold px-1.5 py-0.5 rounded shrink-0 ${
                             active
                               ? 'bg-[#0d9488] text-white'
                               : 'bg-[#f1f5f9] text-[#334155]'
@@ -395,7 +395,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         >
                           {opt.badge}
                         </span>
-                        <span className="text-xs sm:text-[13px] font-bold text-[#0f172a] truncate">
+                        <span className="text-sm sm:text-base font-bold text-[#0f172a]">
                           {isEsMenu ? opt.titleEs : opt.titleEn}
                         </span>
                       </div>
@@ -403,7 +403,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                         <Check className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
                       )}
                     </div>
-                    <p className="mt-1 text-xs text-[#475569] leading-snug">
+                    <p className="mt-1 text-sm text-[#334155] leading-snug">
                       {isEsMenu ? opt.descEs : opt.descEn}
                     </p>
                   </button>
@@ -414,10 +414,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
           {/* 2B. BILINGUAL APPRENTICE SUB-STYLE (WHEN BILINGUAL IS ACTIVE) */}
           {direction === 'bilingual' && (
-            <section className="space-y-2 pt-3 border-t border-[#e2e8f0]">
+            <section className="space-y-1.5 pt-2.5 border-t border-[#e2e8f0]">
               <div className="flex items-center gap-2">
                 <GraduationCap className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
-                <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                <h3 className="font-mono-tech text-sm font-bold uppercase tracking-wider text-[#0f172a]">
                   {isEsMenu ? 'Estilo Aprendiz Bilingüe' : 'Bilingual Apprentice Style'}
                 </h3>
               </div>
@@ -452,21 +452,21 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       role="radio"
                       aria-checked={active}
                       onClick={() => onChangeBilingualQuizStyle(opt.id)}
-                      className={`w-full text-left rounded-md border px-3 py-2 transition ${
+                      className={`w-full text-left rounded-md border px-2.5 py-2 transition ${
                         active
                           ? 'border-[#0d9488] bg-[#f0fdfa] ring-1 ring-[#0d9488]/30'
                           : 'border-[#cbd5e1] bg-white hover:border-[#94a3b8]'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                        <span className="font-mono-tech text-sm sm:text-base font-bold text-[#0f172a]">
                           {opt.label}
                         </span>
                         {active && (
                           <Check className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
                         )}
                       </div>
-                      <p className="mt-0.5 text-xs text-[#475569] leading-snug">{opt.desc}</p>
+                      <p className="mt-0.5 text-sm text-[#334155] leading-snug">{opt.desc}</p>
                     </button>
                   );
                 })}
@@ -475,19 +475,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           )}
 
           {/* 3. REGIONAL VARIANT + DEFINITION LANGUAGE */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-[#e2e8f0]">
+          <section className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2.5 border-t border-[#e2e8f0]">
             {/* Regional Variant */}
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex items-center gap-1.5">
                 <Globe className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
-                <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                <h3 className="font-mono-tech text-sm font-bold uppercase tracking-wider text-[#0f172a]">
                   {isEsMenu ? 'Variante Regional (ES)' : 'Regional Variant (ES)'}
                 </h3>
               </div>
               <div
                 role="radiogroup"
                 aria-label="Regional Variant"
-                className="flex flex-col gap-1"
+                className="flex flex-col gap-1.5"
               >
                 {(
                   includeEspana ? (['obra', 'formal', 'espana'] as RegionCode[]) : (['obra', 'formal'] as RegionCode[])
@@ -500,14 +500,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       role="radio"
                       aria-checked={active}
                       onClick={() => onChangeRegion(code)}
-                      className={`min-h-[38px] px-3 py-1.5 rounded-md border text-left text-xs font-medium flex items-center justify-between gap-2 transition ${
+                      className={`min-h-[40px] px-2.5 py-1.5 rounded-md border text-left text-sm font-medium flex items-center justify-between gap-2 transition ${
                         active
                           ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f172a] font-semibold'
-                          : 'border-[#cbd5e1] bg-white text-[#475569] hover:border-[#94a3b8] hover:text-[#0f172a]'
+                          : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#94a3b8] hover:text-[#0f172a]'
                       }`}
                     >
                       <span>{REGION_META[code].label}</span>
-                      {active && <Check className="w-3.5 h-3.5 text-[#0d9488]" aria-hidden="true" />}
+                      {active && <Check className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />}
                     </button>
                   );
                 })}
@@ -515,7 +515,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
               {/* Include España Variant Toggle (OFF by default) */}
               <div className="flex items-center justify-between gap-2 rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2">
-                <span className="text-[11px] font-medium text-[#334155] leading-snug">
+                <span className="text-sm font-medium text-[#0f172a] leading-snug">
                   {isEsMenu ? 'Incluir variante de España' : 'Include España variant'}
                 </span>
                 <button
@@ -524,14 +524,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   aria-checked={includeEspana}
                   aria-label={isEsMenu ? 'Incluir variante de España' : 'Include España variant'}
                   onClick={() => onChangeIncludeEspana(!includeEspana)}
-                  className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 ${
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent transition-colors focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 ${
                     includeEspana ? 'bg-[#0d9488]' : 'bg-[#cbd5e1]'
                   }`}
                 >
                   <span
                     aria-hidden="true"
-                    className={`pointer-events-none inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
-                      includeEspana ? 'translate-x-4' : 'translate-x-0'
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                      includeEspana ? 'translate-x-5' : 'translate-x-0'
                     }`}
                   />
                 </button>
@@ -539,17 +539,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {/* Definition Language */}
-            <div className="space-y-2">
+            <div className="space-y-1.5">
               <div className="flex items-center gap-1.5">
                 <BookText className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
-                <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                <h3 className="font-mono-tech text-sm font-bold uppercase tracking-wider text-[#0f172a]">
                   {isEsMenu ? 'Idioma de Definición' : 'Definition Language'}
                 </h3>
               </div>
               <div
                 role="radiogroup"
                 aria-label="Definition Language"
-                className="flex flex-col gap-1"
+                className="flex flex-col gap-1.5"
               >
                 {(
                   [
@@ -565,19 +565,19 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       role="radio"
                       aria-checked={active}
                       onClick={() => onChangeDefinitionLang(opt.id)}
-                      className={`min-h-[38px] px-3 py-1.5 rounded-md border text-left text-xs font-medium flex items-center justify-between gap-2 transition ${
+                      className={`min-h-[40px] px-2.5 py-1.5 rounded-md border text-left text-sm font-medium flex items-center justify-between gap-2 transition ${
                         active
                           ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f172a] font-semibold'
-                          : 'border-[#cbd5e1] bg-white text-[#475569] hover:border-[#94a3b8] hover:text-[#0f172a]'
+                          : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#94a3b8] hover:text-[#0f172a]'
                       }`}
                     >
                       <span>{opt.label}</span>
-                      {active && <Check className="w-3.5 h-3.5 text-[#0d9488]" aria-hidden="true" />}
+                      {active && <Check className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />}
                     </button>
                   );
                 })}
               </div>
-              <p className="text-[11px] text-[#64748b] leading-snug">
+              <p className="text-xs sm:text-sm text-[#334155] leading-snug">
                 {isEsMenu
                   ? 'Sigue el idioma de la interfaz por defecto, o cámbialo aquí en cualquier momento.'
                   : 'Follows Interface Language by default, or override anytime here.'}
@@ -586,15 +586,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </section>
 
           {/* 4. AUTO-READ DEFINITIONS TOGGLE */}
-          <section className="pt-3 border-t border-[#e2e8f0]">
-            <div className="flex items-center justify-between gap-3 rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-3.5 py-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <Volume2 className="w-4 h-4 text-[#0d9488] mt-0.5 shrink-0" aria-hidden="true" />
+          <section className="pt-2.5 border-t border-[#e2e8f0] space-y-2">
+            <div className="flex items-center justify-between gap-2.5 rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-2.5 py-2.5">
+              <div className="flex items-start gap-2 min-w-0">
+                <Volume2 className="w-4 h-4 text-[#0d9488] mt-1 shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
-                  <p className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                  <p className="font-mono-tech text-sm sm:text-base font-bold text-[#0f172a] leading-snug">
                     {isEsMenu ? 'Leer definiciones automáticamente' : 'Auto-read definitions'}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[#475569] leading-snug">
+                  <p className="mt-0.5 text-sm text-[#334155] leading-snug">
                     {direction === 'plan-reading'
                       ? isEsMenu
                         ? 'Lee en voz alta las pistas y explicaciones en el idioma activo sin solaparse.'
@@ -634,14 +634,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             </div>
 
             {/* Show Manual Zoom Buttons Toggle */}
-            <div className="mt-2.5 flex items-center justify-between gap-3 rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-3.5 py-3">
-              <div className="flex items-start gap-2.5 min-w-0">
-                <ZoomIn className="w-4 h-4 text-[#0d9488] mt-0.5 shrink-0" aria-hidden="true" />
+            <div className="flex items-center justify-between gap-2.5 rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-2.5 py-2.5">
+              <div className="flex items-start gap-2 min-w-0">
+                <ZoomIn className="w-4 h-4 text-[#0d9488] mt-1 shrink-0" aria-hidden="true" />
                 <div className="min-w-0">
-                  <p className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                  <p className="font-mono-tech text-sm sm:text-base font-bold text-[#0f172a] leading-snug">
                     {isEsMenu ? 'Mostrar botones de zoom' : 'Show manual zoom buttons'}
                   </p>
-                  <p className="mt-0.5 text-[11px] text-[#475569] leading-snug">
+                  <p className="mt-0.5 text-sm text-[#334155] leading-snug">
                     {isEsMenu
                       ? 'Oculta la barra flotante − / + para dejar el plano despejado. Pellizcar para hacer zoom y mover siempre funcionan.'
                       : 'Hide the floating − / + zoom pill for an unobstructed blueprint. Pinch-to-zoom and pan always stay active.'}
@@ -670,11 +670,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </section>
 
           {/* 5. GEMINI API KEY SETUP (WITH MANUAL EN / ES TOGGLE) */}
-          <form onSubmit={handleSaveKey} className="space-y-3 pt-3 border-t border-[#e2e8f0]">
+          <form onSubmit={handleSaveKey} className="space-y-2.5 pt-2.5 border-t border-[#e2e8f0]">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <KeyRound className="w-4 h-4 text-[#0284c7] shrink-0" aria-hidden="true" />
-                <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+                <h3 className="font-mono-tech text-sm font-bold uppercase tracking-wider text-[#0f172a]">
                   {apiHelpLang === 'en' ? 'Gemini API Key (Subir Plano)' : 'Clave API Gemini (Subir Plano)'}
                 </h3>
               </div>
@@ -683,15 +683,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div
                 role="group"
                 aria-label="API instructions language"
-                className="flex items-center rounded border border-[#cbd5e1] bg-[#f8fafc] p-0.5"
+                className="flex items-center rounded border border-[#cbd5e1] bg-[#f8fafc] p-0.5 shrink-0"
               >
                 <button
                   type="button"
                   onClick={() => setApiHelpLang('en')}
-                  className={`min-h-[26px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                  className={`min-h-[30px] px-2.5 rounded text-xs font-mono-tech font-bold transition ${
                     apiHelpLang === 'en'
                       ? 'bg-[#0f172a] text-white'
-                      : 'text-[#64748b] hover:text-[#0f172a]'
+                      : 'text-[#475569] hover:text-[#0f172a]'
                   }`}
                 >
                   EN
@@ -699,10 +699,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setApiHelpLang('es')}
-                  className={`min-h-[26px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                  className={`min-h-[30px] px-2.5 rounded text-xs font-mono-tech font-bold transition ${
                     apiHelpLang === 'es'
                       ? 'bg-[#0f172a] text-white'
-                      : 'text-[#64748b] hover:text-[#0f172a]'
+                      : 'text-[#475569] hover:text-[#0f172a]'
                   }`}
                 >
                   ES
@@ -710,13 +710,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               </div>
             </div>
 
-            <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-3 text-xs text-[#334155] space-y-1.5">
+            <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-2.5 text-sm text-[#334155] space-y-1.5">
               {apiHelpLang === 'en' ? (
                 <>
                   <p className="font-semibold text-[#0f172a]">
                     How to get a free Gemini API key:
                   </p>
-                  <p className="leading-relaxed">
+                  <p className="leading-snug">
                     Open Google AI Studio, sign in with your Google account, and click{' '}
                     <strong className="text-[#0f172a]">Create API key</strong>. Paste it below to
                     scan your own PDF plans or detail screenshots. Your key stays strictly in this
@@ -729,7 +729,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <p className="font-semibold text-[#0f172a]">
                     Cómo obtener una clave gratuita de Gemini:
                   </p>
-                  <p className="leading-relaxed">
+                  <p className="leading-snug">
                     Abre Google AI Studio, inicia sesión con tu cuenta de Google y pulsa{' '}
                     <strong className="text-[#0f172a]">Create API key</strong>. Pégala abajo para
                     escanear tus propios planos PDF o capturas. Tu clave se guarda solo en el{' '}
@@ -742,7 +742,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 href="https://aistudio.google.com/apikey"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 font-mono-tech font-bold text-[#0284c7] hover:underline pt-0.5"
+                className="inline-flex items-center gap-1.5 font-mono-tech text-sm font-bold text-[#0284c7] hover:underline pt-0.5"
               >
                 <span>aistudio.google.com/apikey</span>
                 <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -753,11 +753,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <label
                   htmlFor="gemini-api-key-input"
-                  className="font-mono-tech text-xs font-bold text-[#0f172a]"
+                  className="font-mono-tech text-sm font-bold text-[#0f172a]"
                 >
                   Gemini API Key
                 </label>
-                <span className="font-mono-tech text-[11px] text-[#64748b]">
+                <span className="font-mono-tech text-xs sm:text-sm text-[#334155]">
                   {hasExisting
                     ? apiHelpLang === 'en'
                       ? 'Saved'
@@ -780,13 +780,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   placeholder="AIzaSy..."
                   autoComplete="off"
                   spellCheck={false}
-                  className="w-full min-h-[42px] rounded-md border border-[#cbd5e1] bg-white pl-3 pr-11 py-2 font-mono-tech text-xs text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0d9488] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20"
+                  className="w-full min-h-[42px] rounded-md border border-[#cbd5e1] bg-white pl-3 pr-11 py-2 font-mono-tech text-sm text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0d9488] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20"
                 />
                 <button
                   type="button"
                   onClick={() => setShowKey((prev) => !prev)}
                   aria-label={showKey ? 'Hide key' : 'Show key'}
-                  className="absolute right-1 min-h-[36px] min-w-[36px] flex items-center justify-center rounded text-[#64748b] hover:text-[#0f172a] transition"
+                  className="absolute right-1 min-h-[38px] min-w-[38px] flex items-center justify-center rounded text-[#475569] hover:text-[#0f172a] transition"
                 >
                   {showKey ? (
                     <EyeOff className="w-4 h-4" aria-hidden="true" />
@@ -800,27 +800,27 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {savedNotice && (
               <p
                 role="status"
-                className="flex items-center gap-1.5 text-xs font-medium text-[#16a34a]"
+                className="flex items-center gap-1.5 text-sm font-medium text-[#16a34a]"
               >
                 <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{savedNotice}</span>
               </p>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
               <button
                 type="button"
                 onClick={handleClearKey}
                 disabled={!apiKey && !hasExisting}
-                className="min-h-[40px] px-3 inline-flex items-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] text-xs font-semibold hover:bg-[#fef2f2] disabled:opacity-40 disabled:hover:bg-white transition whitespace-nowrap"
+                className="min-h-[40px] px-3 inline-flex items-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] text-sm font-semibold hover:bg-[#fef2f2] disabled:opacity-40 disabled:hover:bg-white transition whitespace-nowrap"
               >
-                <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <Trash2 className="w-4 h-4" aria-hidden="true" />
                 <span>{apiHelpLang === 'en' ? 'Clear Key' : 'Borrar clave'}</span>
               </button>
 
               <button
                 type="submit"
-                className="min-h-[40px] px-4 rounded-md bg-[#0d9488] text-white text-xs font-semibold hover:bg-[#0f766e] active:scale-[0.98] transition whitespace-nowrap"
+                className="min-h-[40px] px-4 rounded-md bg-[#0d9488] text-white text-sm font-semibold hover:bg-[#0f766e] active:scale-[0.98] transition whitespace-nowrap"
               >
                 {apiHelpLang === 'en' ? 'Save Key' : 'Guardar clave'}
               </button>
@@ -828,15 +828,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
           </form>
 
           {/* 6. DATA & BACKUPS (LOCAL EXPORT / IMPORT) */}
-          <section className="space-y-3 pt-3 border-t border-[#e2e8f0]">
+          <section className="space-y-2.5 pt-2.5 border-t border-[#e2e8f0]">
             <div className="flex items-center gap-1.5">
               <Database className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
-              <h3 className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f172a]">
+              <h3 className="font-mono-tech text-sm font-bold uppercase tracking-wider text-[#0f172a]">
                 {isEsMenu ? 'Datos y Respaldos' : 'Data & Backups'}
               </h3>
             </div>
 
-            <p className="text-xs text-[#475569] leading-relaxed">
+            <p className="text-sm text-[#334155] leading-snug">
               {isEsMenu
                 ? 'Exporta o restaura tus proyectos, planos escaneados (imágenes y etiquetas) y estrellas de dominio en un archivo .json. Tu clave API nunca se incluye en el respaldo.'
                 : 'Export or restore all custom projects, scanned plans (images and hotspots), and 5-star mastery scores in a single .json file. Your Gemini API key is never included.'}
@@ -855,7 +855,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 onClick={() => void handleExportBackup()}
                 disabled={backupBusy !== null}
-                className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md border border-[#cbd5e1] bg-[#f8fafc] text-[#0f172a] text-xs font-semibold hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] disabled:opacity-50 transition"
+                className="min-h-[42px] px-3 inline-flex items-center justify-center gap-2 rounded-md border border-[#cbd5e1] bg-[#f8fafc] text-[#0f172a] text-sm font-semibold hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] disabled:opacity-50 transition"
               >
                 <Download className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
                 <span>
@@ -873,7 +873,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 type="button"
                 onClick={() => importInputRef.current?.click()}
                 disabled={backupBusy !== null}
-                className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-xs font-semibold hover:bg-[#ccfbf1] disabled:opacity-50 transition"
+                className="min-h-[42px] px-3 inline-flex items-center justify-center gap-2 rounded-md border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-sm font-semibold hover:bg-[#ccfbf1] disabled:opacity-50 transition"
               >
                 <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>
@@ -891,7 +891,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {backupStatus && (
               <p
                 role="status"
-                className={`flex items-start gap-1.5 rounded-md border px-3 py-2 text-xs font-medium leading-snug ${
+                className={`flex items-start gap-1.5 rounded-md border px-2.5 py-2 text-sm font-medium leading-snug ${
                   backupStatus.kind === 'success'
                     ? 'border-[#bbf7d0] bg-[#f0fdf4] text-[#15803d]'
                     : 'border-[#fecaca] bg-[#fef2f2] text-[#dc2626]'
@@ -909,11 +909,11 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 flex justify-end shrink-0">
+        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 sm:px-4 flex justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[42px] px-5 rounded-md bg-[#0f172a] text-white text-sm font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap"
+            className="min-h-[42px] px-5 rounded-md bg-[#0f172a] text-white text-sm sm:text-base font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap"
           >
             {isEsMenu ? 'Listo' : 'Done'}
           </button>

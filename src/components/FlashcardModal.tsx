@@ -415,10 +415,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
       <button
         type="button"
         onClick={() => setCardLang('es')}
-        className={`min-h-[26px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+        className={`min-h-[30px] px-2.5 rounded text-xs font-mono-tech font-bold transition ${
           cardLang === 'es'
             ? 'bg-[#0d9488] text-white'
-            : 'text-[#64748b] hover:text-[#0f172a]'
+            : 'text-[#475569] hover:text-[#0f172a]'
         }`}
       >
         ES
@@ -426,10 +426,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
       <button
         type="button"
         onClick={() => setCardLang('en')}
-        className={`min-h-[26px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+        className={`min-h-[30px] px-2.5 rounded text-xs font-mono-tech font-bold transition ${
           cardLang === 'en'
             ? 'bg-[#0f172a] text-white'
-            : 'text-[#64748b] hover:text-[#0f172a]'
+            : 'text-[#475569] hover:text-[#0f172a]'
         }`}
       >
         EN
@@ -439,18 +439,18 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-5"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="flashcard-term-title"
       onClick={handleClose}
     >
       <div
-        className="w-full sm:max-w-lg max-h-[88dvh] sm:max-h-[85vh] flex flex-col rounded-t-xl sm:rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
+        className="w-[calc(100vw-1rem)] max-w-lg max-h-[92dvh] sm:max-h-[88vh] flex flex-col rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Visual Header: Cropped CAD SVG Snapshot OR Zoomed Custom Plan Detail (Teal Highlight) */}
-        <div className="relative w-full h-44 sm:h-52 cad-paper-bg border-b border-[#e2e8f0] shrink-0 overflow-hidden">
+        <div className="relative w-full h-36 sm:h-44 cad-paper-bg border-b border-[#e2e8f0] shrink-0 overflow-hidden">
           {isCustom && customPlan && customCallout && customCrop ? (
             <svg
               viewBox={customCrop.viewBox}
@@ -564,8 +564,8 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
           ) : null}
 
           {/* Top Bar Overlays inside Visual Header */}
-          <div className="absolute top-2.5 left-3 right-3 flex items-center justify-between gap-2 pointer-events-none">
-            <span className="font-mono-tech text-xs font-bold text-[#0f172a] bg-white/95 px-2.5 py-1 rounded border border-[#cbd5e1] shadow-xs">
+          <div className="absolute top-2 left-2.5 right-2.5 flex items-center justify-between gap-2 pointer-events-none">
+            <span className="font-mono-tech text-xs font-bold text-[#0f172a] bg-white/95 px-2 py-0.5 rounded border border-[#cbd5e1] shadow-xs">
               {sheetLabel}
             </span>
             <button
@@ -580,21 +580,21 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
         </div>
 
         {/* Scrollable Unclipped Flashcard Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 sm:px-6 sm:py-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-4 sm:py-3.5 space-y-3">
           {showDualHeader ? (
             <>
               {/* PLAN READING & BILINGUAL APPRENTICE: Equal-Weight Side-by-Side EN & ES (Obra + Formal) */}
-              <div className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {/* English Card */}
-                  <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-3.5 flex flex-col justify-between gap-2.5">
+                  <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-2.5 flex flex-col justify-between gap-2">
                     <div className="space-y-1">
-                      <p className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#64748b]">
+                      <p className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#334155]">
                         {isPlanReading ? 'Plan Callout (EN)' : 'English (US)'}
                       </p>
                       <h2
                         id="flashcard-term-title"
-                        className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] leading-snug"
+                        className="font-mono-tech text-xl sm:text-2xl font-bold text-[#0f172a] leading-tight"
                       >
                         {activeItem.english}
                       </h2>
@@ -603,24 +603,24 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                       type="button"
                       onClick={() => onSpeakEnglish(activeItem.english)}
                       aria-label={`Listen EN: ${activeItem.english}`}
-                      className="self-start min-h-[36px] px-3 inline-flex items-center gap-1.5 rounded-md bg-white border border-[#99f6e4] text-[#0f766e] hover:bg-[#f0fdfa] active:scale-[0.97] transition"
+                      className="self-start min-h-[38px] px-3 inline-flex items-center gap-1.5 rounded-md bg-white border border-[#99f6e4] text-[#0f766e] hover:bg-[#f0fdfa] active:scale-[0.97] transition"
                     >
-                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Volume2 className="w-4 h-4" aria-hidden="true" />
                       <span className="font-mono-tech text-xs font-bold">EN</span>
                     </button>
                   </div>
 
                   {/* Spanish Card (Obra MX/US + Formal) */}
-                  <div className="rounded-md border border-[#99f6e4] bg-[#f0fdfa]/60 p-3.5 flex flex-col justify-between gap-2.5">
+                  <div className="rounded-md border border-[#99f6e4] bg-[#f0fdfa]/60 p-2.5 flex flex-col justify-between gap-2">
                     <div className="space-y-1">
-                      <p className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#0f766e]">
+                      <p className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f766e]">
                         Español · Obra (MX/US)
                       </p>
-                      <p className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] leading-snug">
+                      <p className="font-mono-tech text-xl sm:text-2xl font-bold text-[#0f172a] leading-tight">
                         {obraText}
                       </p>
-                      <p className="text-xs text-[#475569] leading-snug">
-                        <span className="font-semibold text-[#334155]">Formal:</span>{' '}
+                      <p className="text-sm text-[#334155] leading-snug">
+                        <span className="font-semibold text-[#0f172a]">Formal:</span>{' '}
                         <span className="font-mono-tech">{formalText}</span>
                       </p>
                     </div>
@@ -628,21 +628,21 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                       type="button"
                       onClick={() => onSpeakSpanish(activeItem.variants.obra.spoken, 'obra')}
                       aria-label={`Listen ES: ${obraText}`}
-                      className="self-start min-h-[36px] px-3 inline-flex items-center gap-1.5 rounded-md bg-white border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1]/60 active:scale-[0.97] transition"
+                      className="self-start min-h-[38px] px-3 inline-flex items-center gap-1.5 rounded-md bg-white border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1]/60 active:scale-[0.97] transition"
                     >
-                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Volume2 className="w-4 h-4" aria-hidden="true" />
                       <span className="font-mono-tech text-xs font-bold">ES</span>
                     </button>
                   </div>
                 </div>
 
                 {missedCount > 0 && (
-                  <p className="text-xs font-mono-tech font-bold text-[#d97706]">
+                  <p className="text-sm font-mono-tech font-bold text-[#d97706]">
                     {copy.flashcardModal.priorityReview(missedCount)}
                   </p>
                 )}
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() =>
@@ -652,9 +652,9 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                         region
                       )
                     }
-                    className="min-h-[38px] px-3 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.97] transition"
+                    className="min-h-[40px] px-3 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-sm font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.97] transition"
                   >
-                    <Volume2 className="w-3.5 h-3.5 text-[#0d9488]" aria-hidden="true" />
+                    <Volume2 className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
                     <span>EN → ES</span>
                   </button>
 
@@ -665,10 +665,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                       onClick={() => onDeleteCallout(customCallout.id)}
                       aria-label="Delete this callout"
                       title="Delete bad mask"
-                      className="min-h-[38px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] hover:bg-[#fef2f2] active:scale-[0.97] transition shrink-0 ml-auto"
+                      className="min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] hover:bg-[#fef2f2] active:scale-[0.97] transition shrink-0 ml-auto"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      <span className="text-xs font-semibold whitespace-nowrap">
+                      <span className="text-sm font-semibold whitespace-nowrap">
                         {copy.flashcardModal.deleteBtn}
                       </span>
                     </button>
@@ -680,16 +680,16 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 /* PLAN READING: Single Clean Function Definition Card with quick ES / EN flip */
                 <div
                   ref={definitionSectionRef}
-                  className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-2.5"
+                  className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-2.5 sm:p-3 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                    <span className="font-mono-tech text-sm font-bold text-[#0f172a]">
                       {cardLang === 'es' ? 'Para qué sirve' : 'What it does'}
                     </span>
                     {renderCardLangFlip()}
                   </div>
-                  <div className="flex items-start gap-2.5">
-                    <p className="flex-1 text-sm sm:text-base text-[#1e293b] leading-relaxed">
+                  <div className="flex items-start gap-2">
+                    <p className="flex-1 text-base text-[#0f172a] leading-snug">
                       {planReadingDefinition}
                     </p>
                     <button
@@ -700,7 +700,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                           ? copy.definitionModal.listenDefinitionEs
                           : copy.definitionModal.listenDefinitionEn
                       }
-                      className="min-h-[36px] min-w-[36px] mt-0.5 flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
                     >
                       <Volume2 className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -710,10 +710,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                 /* BILINGUAL APPRENTICE: Plain-Language "What it does / Para qué sirve" Box */
                 <div
                   ref={definitionSectionRef}
-                  className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-3"
+                  className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-2.5 sm:p-3 space-y-2.5"
                 >
                   <div className="flex items-center justify-between gap-2 flex-wrap">
-                    <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                    <span className="font-mono-tech text-sm font-bold text-[#0f172a]">
                       What it does · Para qué sirve
                     </span>
                     <div
@@ -732,10 +732,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                           key={opt.id}
                           type="button"
                           onClick={() => setBilingualDefView(opt.id)}
-                          className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                          className={`min-h-[30px] px-2.5 rounded text-xs font-mono-tech font-bold transition ${
                             bilingualDefView === opt.id
                               ? 'bg-[#0d9488] text-white'
-                              : 'text-[#64748b] hover:text-[#0f172a]'
+                              : 'text-[#475569] hover:text-[#0f172a]'
                           }`}
                         >
                           {opt.label}
@@ -744,13 +744,13 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                     </div>
                   </div>
 
-                  <div className="space-y-2.5">
+                  <div className="space-y-2">
                     {(bilingualDefView === 'both' || bilingualDefView === 'en') && (
-                      <div className="flex items-start gap-2.5">
-                        <span className="mt-1 font-mono-tech text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0f172a] text-white shrink-0">
+                      <div className="flex items-start gap-2">
+                        <span className="mt-0.5 font-mono-tech text-xs font-bold px-1.5 py-0.5 rounded bg-[#0f172a] text-white shrink-0">
                           EN
                         </span>
-                        <p className="flex-1 text-sm sm:text-[15px] text-[#1e293b] leading-relaxed">
+                        <p className="flex-1 text-base text-[#0f172a] leading-snug">
                           {activeItem.definitionEn}
                         </p>
                         <button
@@ -761,23 +761,23 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                           }}
                           aria-label="Listen to English explanation"
                           title="Listen EN"
-                          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
                         >
-                          <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Volume2 className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
                     )}
 
                     {(bilingualDefView === 'both' || bilingualDefView === 'es') && (
                       <div
-                        className={`flex items-start gap-2.5 ${
-                          bilingualDefView === 'both' ? 'pt-2.5 border-t border-[#e2e8f0]' : ''
+                        className={`flex items-start gap-2 ${
+                          bilingualDefView === 'both' ? 'pt-2 border-t border-[#e2e8f0]' : ''
                         }`}
                       >
-                        <span className="mt-1 font-mono-tech text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#0d9488] text-white shrink-0">
+                        <span className="mt-0.5 font-mono-tech text-xs font-bold px-1.5 py-0.5 rounded bg-[#0d9488] text-white shrink-0">
                           ES
                         </span>
-                        <p className="flex-1 text-sm sm:text-[15px] text-[#1e293b] leading-relaxed">
+                        <p className="flex-1 text-base text-[#0f172a] leading-snug">
                           {activeItem.definitionEs}
                         </p>
                         <button
@@ -788,9 +788,9 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                           }}
                           aria-label="Escuchar explicación en español"
                           title="Listen ES"
-                          className="min-h-[34px] min-w-[34px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                          className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
                         >
-                          <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Volume2 className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
                     )}
@@ -801,7 +801,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
           ) : (
             <>
               {/* Primary Term (Leads with English in ES->EN, Spanish in EN->ES) + Dual Audio Controls */}
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 <div className="space-y-1">
                   <h2
                     id="flashcard-term-title"
@@ -809,17 +809,17 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                   >
                     {primaryHeadline}
                   </h2>
-                  <p className="text-base font-medium text-[#0d9488] leading-snug">
+                  <p className="text-base sm:text-lg font-medium text-[#0d9488] leading-snug">
                     {secondarySubtitle}
                   </p>
                   {missedCount > 0 && (
-                    <p className="text-xs font-mono-tech font-bold text-[#d97706] pt-0.5">
+                    <p className="text-sm font-mono-tech font-bold text-[#d97706] pt-0.5">
                       {copy.flashcardModal.priorityReview(missedCount)}
                     </p>
                   )}
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   {isEsToEn ? (
                     <>
                       {/* Primary EN (en-US) audio button */}
@@ -827,10 +827,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                         type="button"
                         onClick={() => onSpeakEnglish(activeItem.english)}
                         aria-label={`${copy.flashcardModal.listenEn}: ${activeItem.english}`}
-                        className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                        className="min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
                       >
                         <Volume2 className="w-4 h-4" aria-hidden="true" />
-                        <span className="text-xs font-semibold whitespace-nowrap">
+                        <span className="text-sm font-semibold whitespace-nowrap">
                           {copy.flashcardModal.listenEn}
                         </span>
                       </button>
@@ -840,10 +840,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                         type="button"
                         onClick={() => onSpeakSpanish(activeItem.variants[region].spoken, region)}
                         aria-label={`${copy.flashcardModal.listenEs}: ${spanishCallout}`}
-                        className="min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a] active:scale-[0.97] transition shrink-0"
+                        className="min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a] active:scale-[0.97] transition shrink-0"
                       >
                         <Volume2 className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
-                        <span className="text-xs font-semibold whitespace-nowrap">
+                        <span className="text-sm font-semibold whitespace-nowrap">
                           {copy.flashcardModal.listenEs}
                         </span>
                       </button>
@@ -855,10 +855,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                         type="button"
                         onClick={() => onSpeakSpanish(activeItem.variants[region].spoken, region)}
                         aria-label={`${copy.flashcardModal.listenEs}: ${spanishCallout}`}
-                        className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                        className="min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
                       >
                         <Volume2 className="w-4 h-4" aria-hidden="true" />
-                        <span className="text-xs font-semibold whitespace-nowrap">
+                        <span className="text-sm font-semibold whitespace-nowrap">
                           {copy.flashcardModal.listenEs}
                         </span>
                       </button>
@@ -868,10 +868,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                         type="button"
                         onClick={() => onSpeakEnglish(activeItem.english)}
                         aria-label={`${copy.flashcardModal.listenEn}: ${activeItem.english}`}
-                        className="min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a] active:scale-[0.97] transition shrink-0"
+                        className="min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a] active:scale-[0.97] transition shrink-0"
                       >
                         <Volume2 className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
-                        <span className="text-xs font-semibold whitespace-nowrap">
+                        <span className="text-sm font-semibold whitespace-nowrap">
                           {copy.flashcardModal.listenEn}
                         </span>
                       </button>
@@ -882,7 +882,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                     type="button"
                     onClick={handleToggleDefinition}
                     aria-expanded={definitionExpanded}
-                    className={`min-h-[42px] px-3.5 inline-flex items-center justify-center gap-2 rounded-md border text-xs font-semibold transition shrink-0 ${
+                    className={`min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border text-sm font-semibold transition shrink-0 ${
                       definitionExpanded
                         ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f766e]'
                         : 'border-[#cbd5e1] bg-[#f8fafc] text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a]'
@@ -901,10 +901,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                       onClick={() => onDeleteCallout(customCallout.id)}
                       aria-label="Delete this callout"
                       title="Delete bad mask"
-                      className="min-h-[42px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] hover:bg-[#fef2f2] active:scale-[0.97] transition shrink-0 ml-auto"
+                      className="min-h-[40px] px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#fecaca] bg-white text-[#dc2626] hover:bg-[#fef2f2] active:scale-[0.97] transition shrink-0 ml-auto"
                     >
                       <Trash2 className="w-4 h-4" aria-hidden="true" />
-                      <span className="text-xs font-semibold whitespace-nowrap">
+                      <span className="text-sm font-semibold whitespace-nowrap">
                         {copy.flashcardModal.deleteBtn}
                       </span>
                     </button>
@@ -916,10 +916,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
               {definitionExpanded && (
                 <div
                   ref={definitionSectionRef}
-                  className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-2.5"
+                  className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-2.5 sm:p-3 space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                    <span className="font-mono-tech text-sm font-bold text-[#0f172a]">
                       {copy.definitionModal.headerTitle} ·{' '}
                       {definitionLang === 'es'
                         ? copy.definitionModal.langEsLabel
@@ -933,10 +933,10 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onChangeDefinitionLang('es')}
-                        className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                        className={`min-h-[30px] px-2.5 rounded text-xs font-mono-tech font-bold transition ${
                           definitionLang === 'es'
                             ? 'bg-[#0d9488] text-white'
-                            : 'text-[#64748b] hover:text-[#0f172a]'
+                            : 'text-[#475569] hover:text-[#0f172a]'
                         }`}
                       >
                         ES
@@ -944,18 +944,18 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                       <button
                         type="button"
                         onClick={() => onChangeDefinitionLang('en')}
-                        className={`min-h-[28px] px-2 rounded text-[11px] font-mono-tech font-bold transition ${
+                        className={`min-h-[30px] px-2.5 rounded text-xs font-mono-tech font-bold transition ${
                           definitionLang === 'en'
                             ? 'bg-[#0f172a] text-white'
-                            : 'text-[#64748b] hover:text-[#0f172a]'
+                            : 'text-[#475569] hover:text-[#0f172a]'
                         }`}
                       >
                         EN
                       </button>
                     </div>
                   </div>
-                  <div className="flex items-start gap-2.5">
-                    <p className="flex-1 text-sm sm:text-base text-[#1e293b] leading-relaxed">
+                  <div className="flex items-start gap-2">
+                    <p className="flex-1 text-base text-[#0f172a] leading-snug">
                       {activeDefinition}
                     </p>
                     <button
@@ -971,7 +971,7 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                           ? copy.definitionModal.listenDefinitionEs
                           : copy.definitionModal.listenDefinitionEn
                       }
-                      className="min-h-[36px] min-w-[36px] mt-0.5 flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
                     >
                       <Volume2 className="w-4 h-4" aria-hidden="true" />
                     </button>
@@ -983,48 +983,48 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
 
           {/* Blueprint Literacy Callouts: Spec Decoded (only when non-empty) + Why It Matters */}
           {(specDecoded || whyItMatters) && (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {specDecoded && (
-                <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-3.5 space-y-1.5">
+                <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-2.5 sm:p-3 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#334155]">
-                      <FileCode2 className="w-3.5 h-3.5 text-[#0d9488] shrink-0" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-xs font-bold uppercase tracking-wider text-[#334155]">
+                      <FileCode2 className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
                       <span>{specDecodedLabel}</span>
                     </span>
                     {!isPlanReading && renderCardLangFlip()}
                   </div>
-                  <div className="flex items-start gap-2.5">
-                    <p className="flex-1 text-sm text-[#1e293b] leading-relaxed">{specDecoded}</p>
+                  <div className="flex items-start gap-2">
+                    <p className="flex-1 text-base text-[#0f172a] leading-snug">{specDecoded}</p>
                     <button
                       type="button"
                       onClick={() => handleSpeakCardText(specDecoded)}
                       aria-label={specDecodedLabel}
-                      className="min-h-[32px] min-w-[32px] mt-0.5 flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
                     >
-                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Volume2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
               )}
 
               {whyItMatters && (
-                <div className="rounded-md border border-[#99f6e4] bg-[#f0fdfa]/80 p-3.5 space-y-1.5">
+                <div className="rounded-md border border-[#99f6e4] bg-[#f0fdfa]/80 p-2.5 sm:p-3 space-y-1.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#0f766e]">
-                      <ShieldAlert className="w-3.5 h-3.5 text-[#0d9488] shrink-0" aria-hidden="true" />
+                    <span className="inline-flex items-center gap-1.5 font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f766e]">
+                      <ShieldAlert className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
                       <span>{whyItMattersLabel}</span>
                     </span>
                     {!isPlanReading && !specDecoded && renderCardLangFlip()}
                   </div>
-                  <div className="flex items-start gap-2.5">
-                    <p className="flex-1 text-sm text-[#0f172a] leading-relaxed">{whyItMatters}</p>
+                  <div className="flex items-start gap-2">
+                    <p className="flex-1 text-base text-[#0f172a] leading-snug">{whyItMatters}</p>
                     <button
                       type="button"
                       onClick={() => handleSpeakCardText(whyItMatters)}
                       aria-label={whyItMattersLabel}
-                      className="min-h-[32px] min-w-[32px] mt-0.5 flex items-center justify-center rounded-md border border-[#99f6e4] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#ccfbf1]/40 active:scale-[0.96] transition shrink-0"
+                      className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded-md border border-[#99f6e4] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#ccfbf1]/40 active:scale-[0.96] transition shrink-0"
                     >
-                      <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+                      <Volume2 className="w-4 h-4" aria-hidden="true" />
                     </button>
                   </div>
                 </div>
@@ -1033,9 +1033,9 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
           )}
 
           {/* Spanish Regional Equivalents Breakdown */}
-          <div className="space-y-1.5">
+          <div className="space-y-1">
             {isEsToEn && (
-              <p className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
+              <p className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#334155]">
                 {copy.flashcardModal.spanishEquivalents}
               </p>
             )}
@@ -1043,15 +1043,15 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
               <button
                 type="button"
                 onClick={() => onSpeakSpanish(activeItem.variants.obra.spoken, 'obra')}
-                className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
+                className="w-full py-2.5 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
               >
                 <div className="space-y-0.5">
-                  <p className="text-xs font-semibold text-[#0d9488]">Obra (MX / US Southwest)</p>
-                  <p className="font-mono-tech text-base font-bold text-[#0f172a] leading-snug">
+                  <p className="text-sm font-semibold text-[#0d9488]">Obra (MX / US Southwest)</p>
+                  <p className="font-mono-tech text-base sm:text-lg font-bold text-[#0f172a] leading-snug">
                     {obraText}
                   </p>
                   {activeItem.variants.obra.altSlang && (
-                    <p className="text-sm text-[#475569] leading-snug">
+                    <p className="text-sm text-[#334155] leading-snug">
                       {copy.flashcardModal.alsoOnSite}{' '}
                       <span className="font-mono-tech font-semibold text-[#0f766e]">
                         {activeItem.variants.obra.altSlang}
@@ -1059,44 +1059,44 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
                     </p>
                   )}
                 </div>
-                <Volume2 className="w-4 h-4 text-[#64748b] mt-1 shrink-0" aria-hidden="true" />
+                <Volume2 className="w-4 h-4 text-[#475569] mt-1 shrink-0" aria-hidden="true" />
               </button>
 
               <button
                 type="button"
                 onClick={() => onSpeakSpanish(activeItem.variants.formal.spoken, 'formal')}
-                className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
+                className="w-full py-2.5 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
               >
                 <div className="space-y-0.5">
-                  <p className="text-xs font-medium text-[#64748b]">Formal (LatAm)</p>
-                  <p className="font-mono-tech text-base font-bold text-[#0f172a] leading-snug">
+                  <p className="text-sm font-medium text-[#334155]">Formal (LatAm)</p>
+                  <p className="font-mono-tech text-base sm:text-lg font-bold text-[#0f172a] leading-snug">
                     {formalText}
                   </p>
                 </div>
-                <Volume2 className="w-4 h-4 text-[#64748b] mt-1 shrink-0" aria-hidden="true" />
+                <Volume2 className="w-4 h-4 text-[#475569] mt-1 shrink-0" aria-hidden="true" />
               </button>
 
               {includeEspana && (
                 <button
                   type="button"
                   onClick={() => onSpeakSpanish(activeItem.variants.espana.spoken, 'espana')}
-                  className="w-full py-3 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
+                  className="w-full py-2.5 flex items-start justify-between gap-3 text-left hover:bg-[#f8fafc] transition rounded px-1"
                 >
                   <div className="space-y-0.5">
-                    <p className="text-xs font-medium text-[#64748b]">España</p>
-                    <p className="font-mono-tech text-base font-bold text-[#0f172a] leading-snug">
+                    <p className="text-sm font-medium text-[#334155]">España</p>
+                    <p className="font-mono-tech text-base sm:text-lg font-bold text-[#0f172a] leading-snug">
                       {espanaText}
                     </p>
                     {activeItem.variants.espana.altSlang && (
-                      <p className="text-sm text-[#475569] leading-snug">
+                      <p className="text-sm text-[#334155] leading-snug">
                         {copy.flashcardModal.alternative}{' '}
-                        <span className="font-mono-tech text-[#334155]">
+                        <span className="font-mono-tech text-[#0f172a]">
                           {activeItem.variants.espana.altSlang}
                         </span>
                       </p>
                     )}
                   </div>
-                  <Volume2 className="w-4 h-4 text-[#64748b] mt-1 shrink-0" aria-hidden="true" />
+                  <Volume2 className="w-4 h-4 text-[#475569] mt-1 shrink-0" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -1104,45 +1104,45 @@ export const FlashcardModal: React.FC<FlashcardModalProps> = ({
 
           {/* Technical Context Note (rendered when distinct from Why It Matters) */}
           {showDistinctFieldNote && (
-            <div className="space-y-1.5 pb-1">
-              <p className="text-xs font-medium text-[#64748b]">{copy.flashcardModal.techNote}</p>
-              <p className="text-sm text-[#334155] leading-relaxed">{activeItem.fieldNote}</p>
+            <div className="space-y-1 pb-0.5">
+              <p className="text-sm font-semibold text-[#334155]">{copy.flashcardModal.techNote}</p>
+              <p className="text-base text-[#334155] leading-snug">{activeItem.fieldNote}</p>
             </div>
           )}
         </div>
 
         {/* Sticky Footer */}
-        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-6 flex items-center justify-between gap-2 shrink-0">
+        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 sm:px-4 flex items-center justify-between gap-2 shrink-0">
           {allowDeckNavigation && onPrev && onNext && total > 1 ? (
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={onPrev}
-                className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-semibold hover:border-[#0f172a] hover:text-[#0f172a] active:scale-[0.98] transition whitespace-nowrap"
+                className="min-h-[40px] px-3 inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-sm font-semibold hover:border-[#0f172a] hover:text-[#0f172a] active:scale-[0.98] transition whitespace-nowrap"
               >
                 <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                 <span>{copy.flashcardModal.prev}</span>
               </button>
-              <span className="font-mono-tech text-xs font-bold text-[#475569] px-1.5 whitespace-nowrap">
+              <span className="font-mono-tech text-sm font-bold text-[#334155] px-1 whitespace-nowrap">
                 {index >= 0 ? index + 1 : 1}/{total}
               </span>
               <button
                 type="button"
                 onClick={onNext}
-                className="min-h-[44px] px-3 inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-semibold hover:border-[#0f172a] hover:text-[#0f172a] active:scale-[0.98] transition whitespace-nowrap"
+                className="min-h-[40px] px-3 inline-flex items-center gap-1 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-sm font-semibold hover:border-[#0f172a] hover:text-[#0f172a] active:scale-[0.98] transition whitespace-nowrap"
               >
                 <span>{copy.flashcardModal.next}</span>
                 <ChevronRight className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
           ) : (
-            <span className="font-mono-tech text-xs text-[#64748b] truncate">{sheetTitle}</span>
+            <span className="font-mono-tech text-sm text-[#334155] truncate">{sheetTitle}</span>
           )}
 
           <button
             type="button"
             onClick={handleClose}
-            className="min-h-[44px] px-5 rounded-md bg-[#0f172a] text-white text-sm font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+            className="min-h-[40px] px-4 rounded-md bg-[#0f172a] text-white text-sm sm:text-base font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap shrink-0"
           >
             {copy.flashcardModal.close}
           </button>

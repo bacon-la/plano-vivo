@@ -186,28 +186,28 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="manage-projects-title"
       onClick={onClose}
     >
       <div
-        className="w-full sm:max-w-2xl max-h-[92dvh] flex flex-col rounded-t-xl sm:rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
+        className="w-[calc(100vw-1rem)] max-w-2xl max-h-[92dvh] flex flex-col rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 shrink-0">
+        <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 sm:px-4 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <FolderCog className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <h2
                 id="manage-projects-title"
-                className="font-mono-tech text-xs sm:text-sm font-bold uppercase tracking-wider text-[#0f172a] truncate"
+                className="font-mono-tech text-sm font-bold uppercase tracking-wider text-[#0f172a] truncate"
               >
                 {isEs ? 'Gestionar proyectos y planos' : 'Manage Projects & Plans'}
               </h2>
-              <p className="text-[11px] text-[#64748b] truncate">
+              <p className="text-xs sm:text-sm text-[#334155] truncate">
                 {isEs
                   ? 'Renombra, mueve, recorta o limpia proyectos y planos duplicados'
                   : 'Rename, move, re-crop, or clean up duplicate projects and sheets'}
@@ -219,17 +219,17 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={isEs ? 'Cerrar' : 'Close'}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#475569] hover:bg-[#e2e8f0] hover:text-[#0f172a] transition shrink-0"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#334155] hover:bg-[#e2e8f0] hover:text-[#0f172a] transition shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Scrollable Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-4 space-y-3">
           {/* Top Action Bar: Project Summary + New Project */}
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#475569]">
+            <p className="font-mono-tech text-xs sm:text-sm font-bold uppercase tracking-wider text-[#334155]">
               {isEs
                 ? `${projects.length} ${projects.length === 1 ? 'proyecto' : 'proyectos'} · ${customPlans.length} ${customPlans.length === 1 ? 'plano' : 'planos'}`
                 : `${projects.length} ${projects.length === 1 ? 'project' : 'projects'} · ${customPlans.length} ${customPlans.length === 1 ? 'sheet' : 'sheets'}`}
@@ -242,9 +242,9 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                   setCreatingProject(true);
                   setNewProjectName('');
                 }}
-                className="min-h-[34px] px-3 inline-flex items-center gap-1.5 rounded-md border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] font-mono-tech text-[11px] font-bold hover:bg-[#ccfbf1] transition"
+                className="min-h-[38px] px-3 inline-flex items-center gap-1.5 rounded-md border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] font-mono-tech text-xs sm:text-sm font-bold hover:bg-[#ccfbf1] transition"
               >
-                <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                <FolderPlus className="w-4 h-4" aria-hidden="true" />
                 <span>{isEs ? '+ Nuevo Proyecto' : '+ New Project'}</span>
               </button>
             )}
@@ -254,7 +254,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
           {creatingProject && (
             <form
               onSubmit={(e) => void handleCreateSubmit(e)}
-              className="rounded-md border border-[#0d9488] bg-[#f0fdfa] p-3 flex flex-wrap items-center gap-2"
+              className="rounded-md border border-[#0d9488] bg-[#f0fdfa] p-2.5 flex flex-wrap items-center gap-2"
             >
               <input
                 type="text"
@@ -263,7 +263,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                 placeholder={isEs ? 'Ej. Remodelación McDougall' : 'e.g. McDougall Remodel'}
                 autoFocus
                 maxLength={60}
-                className="flex-1 min-w-[180px] min-h-[38px] rounded border border-[#0d9488] bg-white px-2.5 text-xs font-medium text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none"
+                className="flex-1 min-w-[180px] min-h-[40px] rounded border border-[#0d9488] bg-white px-2.5 text-sm sm:text-base font-medium text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none"
               />
               <div className="flex items-center gap-1.5">
                 <button
@@ -272,14 +272,14 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                     setCreatingProject(false);
                     setNewProjectName('');
                   }}
-                  className="min-h-[38px] px-3 rounded border border-[#cbd5e1] bg-white text-xs font-semibold text-[#475569] hover:text-[#0f172a]"
+                  className="min-h-[40px] px-3 rounded border border-[#cbd5e1] bg-white text-sm font-semibold text-[#334155] hover:text-[#0f172a]"
                 >
                   {isEs ? 'Cancelar' : 'Cancel'}
                 </button>
                 <button
                   type="submit"
                   disabled={!newProjectName.trim() || busyId === 'create-proj'}
-                  className="min-h-[38px] px-3.5 rounded bg-[#0d9488] text-white text-xs font-bold hover:bg-[#0f766e] disabled:opacity-45"
+                  className="min-h-[40px] px-3.5 rounded bg-[#0d9488] text-white text-sm font-bold hover:bg-[#0f766e] disabled:opacity-45"
                 >
                   {isEs ? 'Crear' : 'Create'}
                 </button>
@@ -289,18 +289,18 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
 
           {/* Custom Projects List */}
           {projects.length === 0 ? (
-            <div className="rounded-md border border-dashed border-[#cbd5e1] bg-[#f8fafc] p-6 text-center space-y-1.5">
-              <p className="font-mono-tech text-xs font-bold text-[#0f172a]">
+            <div className="rounded-md border border-dashed border-[#cbd5e1] bg-[#f8fafc] p-4 text-center space-y-1.5">
+              <p className="font-mono-tech text-sm sm:text-base font-bold text-[#0f172a]">
                 {isEs ? 'Aún no tienes proyectos personalizados.' : 'No custom projects yet.'}
               </p>
-              <p className="text-xs text-[#64748b]">
+              <p className="text-sm text-[#334155]">
                 {isEs
                   ? 'Crea un proyecto arriba o sube un plano para comenzar.'
                   : 'Create a project above or upload a plan to get started.'}
               </p>
             </div>
           ) : (
-            <div className="space-y-3.5">
+            <div className="space-y-2.5">
               {projects.map((proj) => {
                 const projPlans = customPlans.filter((p) => p.projectId === proj.id);
                 const isActiveProj = activeProjectId === proj.id;
@@ -318,7 +318,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                   >
                     {/* Project Header Bar */}
                     <div
-                      className={`px-3 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${
+                      className={`px-2.5 py-2 border-b flex flex-wrap items-center justify-between gap-2 ${
                         isActiveProj
                           ? 'bg-[#f0fdfa] border-[#99f6e4]'
                           : 'bg-[#f8fafc] border-[#e2e8f0]'
@@ -338,20 +338,20 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                             onChange={(e) => setProjectNameDraft(e.target.value)}
                             autoFocus
                             maxLength={60}
-                            className="flex-1 min-w-[150px] min-h-[34px] rounded border border-[#0d9488] bg-white px-2.5 text-xs font-bold text-[#0f172a] focus:outline-none"
+                            className="flex-1 min-w-[150px] min-h-[38px] rounded border border-[#0d9488] bg-white px-2.5 text-sm sm:text-base font-bold text-[#0f172a] focus:outline-none"
                           />
                           <button
                             type="submit"
                             disabled={!projectNameDraft.trim() || busyId === proj.id}
-                            className="min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded bg-[#0d9488] text-white text-xs font-bold hover:bg-[#0f766e] disabled:opacity-45"
+                            className="min-h-[38px] px-3 inline-flex items-center gap-1 rounded bg-[#0d9488] text-white text-sm font-bold hover:bg-[#0f766e] disabled:opacity-45"
                           >
-                            <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                            <Check className="w-4 h-4" aria-hidden="true" />
                             <span>{isEs ? 'Guardar' : 'Save'}</span>
                           </button>
                           <button
                             type="button"
                             onClick={() => setEditingProjectId(null)}
-                            className="min-h-[34px] px-2.5 rounded border border-[#cbd5e1] bg-white text-xs font-semibold text-[#475569] hover:text-[#0f172a]"
+                            className="min-h-[38px] px-3 rounded border border-[#cbd5e1] bg-white text-sm font-semibold text-[#334155] hover:text-[#0f172a]"
                           >
                             {isEs ? 'Cancelar' : 'Cancel'}
                           </button>
@@ -361,22 +361,22 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                           <div className="flex items-center gap-2 min-w-0 flex-1">
                             <FolderOpen
                               className={`w-4 h-4 shrink-0 ${
-                                isActiveProj ? 'text-[#0d9488]' : 'text-[#475569]'
+                                isActiveProj ? 'text-[#0d9488]' : 'text-[#334155]'
                               }`}
                               aria-hidden="true"
                             />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <h3 className="text-xs sm:text-sm font-bold text-[#0f172a] truncate">
+                                <h3 className="text-base font-bold text-[#0f172a] truncate">
                                   {proj.name}
                                 </h3>
                                 {isActiveProj && (
-                                  <span className="rounded bg-[#0d9488] px-1.5 py-0.5 font-mono-tech text-[9px] font-bold uppercase tracking-wider text-white">
+                                  <span className="rounded bg-[#0d9488] px-1.5 py-0.5 font-mono-tech text-xs font-bold uppercase tracking-wider text-white">
                                     {isEs ? 'Activo' : 'Active'}
                                   </span>
                                 )}
                               </div>
-                              <p className="font-mono-tech text-[10px] text-[#64748b]">
+                              <p className="font-mono-tech text-xs sm:text-sm text-[#334155]">
                                 {projPlans.length}{' '}
                                 {projPlans.length === 1
                                   ? isEs
@@ -389,13 +389,13 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-1 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             <button
                               type="button"
                               onClick={() => handleStartRenameProject(proj)}
-                              className="min-h-[32px] px-2 inline-flex items-center gap-1 rounded border border-[#cbd5e1] bg-white text-[11px] font-semibold text-[#334155] hover:border-[#0d9488] hover:text-[#0f766e] transition"
+                              className="min-h-[36px] px-2.5 inline-flex items-center gap-1 rounded border border-[#cbd5e1] bg-white text-xs sm:text-sm font-semibold text-[#334155] hover:border-[#0d9488] hover:text-[#0f766e] transition"
                             >
-                              <Pencil className="w-3 h-3" aria-hidden="true" />
+                              <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                               <span>{isEs ? 'Renombrar' : 'Rename'}</span>
                             </button>
                             <button
@@ -407,9 +407,9 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                 );
                               }}
                               aria-label={`${isEs ? 'Eliminar proyecto' : 'Delete project'}: ${proj.name}`}
-                              className="min-h-[32px] px-2 inline-flex items-center gap-1 rounded border border-[#fecaca] bg-white text-[11px] font-semibold text-[#dc2626] hover:bg-[#fef2f2] transition"
+                              className="min-h-[36px] px-2.5 inline-flex items-center gap-1 rounded border border-[#fecaca] bg-white text-xs sm:text-sm font-semibold text-[#dc2626] hover:bg-[#fef2f2] transition"
                             >
-                              <Trash2 className="w-3 h-3" aria-hidden="true" />
+                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                               <span className="hidden sm:inline">{isEs ? 'Eliminar' : 'Delete'}</span>
                             </button>
                           </div>
@@ -421,9 +421,9 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                     {isConfirmingDelProj && (
                       <div
                         role="alert"
-                        className="px-3 py-2.5 bg-[#fef2f2] border-b border-[#fecaca] flex flex-wrap items-center justify-between gap-2"
+                        className="px-2.5 py-2 bg-[#fef2f2] border-b border-[#fecaca] flex flex-wrap items-center justify-between gap-2"
                       >
-                        <div className="flex items-start gap-2 text-xs text-[#991b1b] min-w-0 flex-1">
+                        <div className="flex items-start gap-2 text-sm text-[#991b1b] min-w-0 flex-1 leading-snug">
                           <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-[#dc2626]" aria-hidden="true" />
                           <span>
                             {isEs
@@ -443,7 +443,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteProjectId(null)}
-                            className="min-h-[32px] px-2.5 rounded border border-[#cbd5e1] bg-white text-xs font-semibold text-[#334155] hover:text-[#0f172a]"
+                            className="min-h-[36px] px-2.5 rounded border border-[#cbd5e1] bg-white text-xs sm:text-sm font-semibold text-[#334155] hover:text-[#0f172a]"
                           >
                             {isEs ? 'Cancelar' : 'Cancel'}
                           </button>
@@ -451,7 +451,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                             type="button"
                             disabled={busyId === proj.id}
                             onClick={() => void handleConfirmDeleteProject(proj.id)}
-                            className="min-h-[32px] px-3 rounded bg-[#dc2626] text-white text-xs font-bold hover:bg-[#b91c1c] disabled:opacity-50"
+                            className="min-h-[36px] px-3 rounded bg-[#dc2626] text-white text-xs sm:text-sm font-bold hover:bg-[#b91c1c] disabled:opacity-50"
                           >
                             {isEs ? 'Sí, eliminar' : 'Delete Project'}
                           </button>
@@ -461,7 +461,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
 
                     {/* Plans / Sheets Inside Project */}
                     {projPlans.length === 0 ? (
-                      <div className="px-3 py-3 text-xs text-[#64748b] italic">
+                      <div className="px-3 py-2.5 text-sm text-[#334155] italic">
                         {isEs
                           ? 'Sin planos en este proyecto. Puedes mover planos aquí o eliminar el proyecto vacío.'
                           : 'No sheets in this project. Move sheets here or delete this empty project.'}
@@ -474,17 +474,17 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                           const mastery = sheetMastery[plan.id];
 
                           return (
-                            <li key={plan.id} className="p-3 space-y-2.5 hover:bg-[#f8fafc]/70">
+                            <li key={plan.id} className="p-2.5 space-y-2 hover:bg-[#f8fafc]/70">
                               {isEditingPlan ? (
                                 <form
                                   onSubmit={(e) => {
                                     e.preventDefault();
                                     void handleSaveEditPlan(plan.id);
                                   }}
-                                  className="space-y-2.5"
+                                  className="space-y-2"
                                 >
                                   <div className="space-y-1">
-                                    <label className="block font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#475569]">
+                                    <label className="block font-mono-tech text-xs font-bold uppercase tracking-wider text-[#334155]">
                                       {isEs ? 'Título del plano' : 'Sheet Title'}
                                     </label>
                                     <input
@@ -493,15 +493,15 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                       onChange={(e) => setPlanTitleDraft(e.target.value)}
                                       autoFocus
                                       maxLength={60}
-                                      className="w-full min-h-[36px] rounded border border-[#0d9488] bg-white px-2.5 text-xs font-semibold text-[#0f172a] focus:outline-none"
+                                      className="w-full min-h-[40px] rounded border border-[#0d9488] bg-white px-2.5 text-sm sm:text-base font-semibold text-[#0f172a] focus:outline-none"
                                     />
                                   </div>
 
                                   <div className="space-y-1">
-                                    <span className="block font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#475569]">
+                                    <span className="block font-mono-tech text-xs font-bold uppercase tracking-wider text-[#334155]">
                                       {isEs ? 'Especialidad (Trade)' : 'Trade Tag'}
                                     </span>
-                                    <div className="flex flex-wrap gap-1">
+                                    <div className="flex flex-wrap gap-1.5">
                                       {TRADE_TAGS.map((tag) => {
                                         const active = planTradeDraft === tag;
                                         return (
@@ -509,7 +509,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                             key={tag}
                                             type="button"
                                             onClick={() => setPlanTradeDraft(tag)}
-                                            className={`min-h-[30px] px-2 rounded border font-mono-tech text-[10px] font-bold transition ${
+                                            className={`min-h-[34px] px-2.5 rounded border font-mono-tech text-xs font-bold transition ${
                                               active
                                                 ? 'border-[#0f172a] bg-[#0f172a] text-white'
                                                 : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0d9488]'
@@ -526,16 +526,16 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                     <button
                                       type="button"
                                       onClick={() => setEditingPlanId(null)}
-                                      className="min-h-[32px] px-2.5 rounded border border-[#cbd5e1] bg-white text-xs font-semibold text-[#475569] hover:text-[#0f172a]"
+                                      className="min-h-[36px] px-3 rounded border border-[#cbd5e1] bg-white text-sm font-semibold text-[#334155] hover:text-[#0f172a]"
                                     >
                                       {isEs ? 'Cancelar' : 'Cancel'}
                                     </button>
                                     <button
                                       type="submit"
                                       disabled={!planTitleDraft.trim() || busyId === plan.id}
-                                      className="min-h-[32px] px-3 inline-flex items-center gap-1 rounded bg-[#0d9488] text-white text-xs font-bold hover:bg-[#0f766e] disabled:opacity-45"
+                                      className="min-h-[36px] px-3.5 inline-flex items-center gap-1 rounded bg-[#0d9488] text-white text-sm font-bold hover:bg-[#0f766e] disabled:opacity-45"
                                     >
-                                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <Check className="w-4 h-4" aria-hidden="true" />
                                       <span>{isEs ? 'Guardar' : 'Save'}</span>
                                     </button>
                                   </div>
@@ -570,16 +570,16 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                         }}
                                         className="text-left group block max-w-full"
                                       >
-                                        <p className="text-xs sm:text-sm font-bold text-[#0f172a] group-hover:text-[#0d9488] leading-snug break-words">
-                                          <span className="font-mono-tech text-[#475569] mr-1.5">
+                                        <p className="text-sm sm:text-base font-bold text-[#0f172a] group-hover:text-[#0d9488] leading-snug break-words">
+                                          <span className="font-mono-tech text-[#334155] mr-1.5">
                                             {plan.sheetCode}
                                           </span>
                                           {plan.title}
                                         </p>
                                       </button>
 
-                                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] font-mono-tech text-[#64748b]">
-                                        <span className="rounded border border-[#cbd5e1] bg-[#f8fafc] px-1.5 py-0.5 font-bold text-[#334155]">
+                                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs font-mono-tech text-[#334155]">
+                                        <span className="rounded border border-[#cbd5e1] bg-[#f8fafc] px-1.5 py-0.5 font-bold text-[#0f172a]">
                                           {plan.trade}
                                         </span>
                                         <span>
@@ -594,7 +594,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                         </span>
                                         {mastery && mastery.completions > 0 && (
                                           <span className="inline-flex items-center gap-0.5 text-[#d97706] font-bold">
-                                            <Star className="w-3 h-3 fill-[#f59e0b] text-[#f59e0b]" aria-hidden="true" />
+                                            <Star className="w-3.5 h-3.5 fill-[#f59e0b] text-[#f59e0b]" aria-hidden="true" />
                                             <span>
                                               {mastery.stars}/5 ({mastery.bestAccuracy}%)
                                             </span>
@@ -608,8 +608,8 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
                                     {/* Move to Project Dropdown */}
                                     {projects.length > 1 ? (
-                                      <label className="inline-flex items-center gap-1.5 text-[11px] text-[#475569] min-w-0">
-                                        <ArrowRightLeft className="w-3 h-3 text-[#64748b] shrink-0" aria-hidden="true" />
+                                      <label className="inline-flex items-center gap-1.5 text-xs sm:text-sm text-[#334155] min-w-0">
+                                        <ArrowRightLeft className="w-3.5 h-3.5 text-[#475569] shrink-0" aria-hidden="true" />
                                         <span className="sr-only">
                                           {isEs ? 'Mover a proyecto' : 'Move to project'}
                                         </span>
@@ -620,7 +620,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                             void handleMovePlanChange(plan.id, e.target.value)
                                           }
                                           aria-label={`${isEs ? 'Mover plano a otro proyecto' : 'Move sheet to project'}: ${plan.title}`}
-                                          className="min-h-[30px] max-w-[175px] rounded border border-[#cbd5e1] bg-white px-2 py-0.5 text-[11px] font-medium text-[#0f172a] focus:border-[#0d9488] focus:outline-none"
+                                          className="min-h-[38px] max-w-[205px] rounded border border-[#cbd5e1] bg-white px-2 py-1 text-sm font-medium text-[#0f172a] focus:border-[#0d9488] focus:outline-none"
                                         >
                                           {projects.map((targetProj) => (
                                             <option key={targetProj.id} value={targetProj.id}>
@@ -640,18 +640,18 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                       <button
                                         type="button"
                                         onClick={() => handleStartEditPlan(plan)}
-                                        className="min-h-[30px] px-2 inline-flex items-center gap-1 rounded border border-[#cbd5e1] bg-white text-[11px] font-semibold text-[#334155] hover:border-[#0d9488] hover:text-[#0f766e] transition"
+                                        className="min-h-[38px] px-2.5 inline-flex items-center gap-1 rounded border border-[#cbd5e1] bg-white text-xs sm:text-sm font-semibold text-[#334155] hover:border-[#0d9488] hover:text-[#0f766e] transition"
                                       >
-                                        <Pencil className="w-3 h-3" aria-hidden="true" />
+                                        <Pencil className="w-3.5 h-3.5" aria-hidden="true" />
                                         <span>{isEs ? 'Editar' : 'Edit'}</span>
                                       </button>
 
                                       <button
                                         type="button"
                                         onClick={() => onOpenRecrop(plan)}
-                                        className="min-h-[30px] px-2 inline-flex items-center gap-1 rounded border border-[#99f6e4] bg-[#f0fdfa] text-[11px] font-semibold text-[#0f766e] hover:bg-[#ccfbf1] transition"
+                                        className="min-h-[38px] px-2.5 inline-flex items-center gap-1 rounded border border-[#99f6e4] bg-[#f0fdfa] text-xs sm:text-sm font-semibold text-[#0f766e] hover:bg-[#ccfbf1] transition"
                                       >
-                                        <Crop className="w-3 h-3" aria-hidden="true" />
+                                        <Crop className="w-3.5 h-3.5" aria-hidden="true" />
                                         <span>{isEs ? 'Recortar' : 'Re-Crop'}</span>
                                       </button>
 
@@ -664,9 +664,9 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                           );
                                         }}
                                         aria-label={`${isEs ? 'Eliminar plano' : 'Delete sheet'}: ${plan.title}`}
-                                        className="min-h-[30px] px-2 inline-flex items-center gap-1 rounded border border-[#fecaca] bg-white text-[11px] font-semibold text-[#dc2626] hover:bg-[#fef2f2] transition"
+                                        className="min-h-[38px] px-2.5 inline-flex items-center gap-1 rounded border border-[#fecaca] bg-white text-xs sm:text-sm font-semibold text-[#dc2626] hover:bg-[#fef2f2] transition"
                                       >
-                                        <Trash2 className="w-3 h-3" aria-hidden="true" />
+                                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                                         <span className="hidden sm:inline">
                                           {isEs ? 'Eliminar' : 'Delete'}
                                         </span>
@@ -678,7 +678,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                   {isConfirmingDelPlan && (
                                     <div
                                       role="alert"
-                                      className="rounded border border-[#fecaca] bg-[#fef2f2] px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#991b1b]"
+                                      className="rounded border border-[#fecaca] bg-[#fef2f2] px-2.5 py-2 flex flex-wrap items-center justify-between gap-2 text-sm text-[#991b1b]"
                                     >
                                       <span>
                                         {isEs
@@ -689,7 +689,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                         <button
                                           type="button"
                                           onClick={() => setConfirmDeletePlanId(null)}
-                                          className="min-h-[28px] px-2 rounded border border-[#cbd5e1] bg-white text-[11px] font-semibold text-[#334155]"
+                                          className="min-h-[34px] px-2.5 rounded border border-[#cbd5e1] bg-white text-xs sm:text-sm font-semibold text-[#334155]"
                                         >
                                           {isEs ? 'Cancelar' : 'Cancel'}
                                         </button>
@@ -697,7 +697,7 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
                                           type="button"
                                           disabled={busyId === plan.id}
                                           onClick={() => void handleConfirmDeletePlan(plan.id)}
-                                          className="min-h-[28px] px-2.5 rounded bg-[#dc2626] text-white text-[11px] font-bold hover:bg-[#b91c1c] disabled:opacity-50"
+                                          className="min-h-[34px] px-3 rounded bg-[#dc2626] text-white text-xs sm:text-sm font-bold hover:bg-[#b91c1c] disabled:opacity-50"
                                         >
                                           {isEs ? 'Eliminar' : 'Delete'}
                                         </button>
@@ -718,33 +718,33 @@ export const ManageProjectsModal: React.FC<ManageProjectsModalProps> = ({
           )}
 
           {/* Read-Only Locked Practice Project Card */}
-          <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-3.5 py-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Layers className="w-4 h-4 text-[#475569] shrink-0" aria-hidden="true" />
+          <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] px-2.5 py-2.5 flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-2 min-w-0">
+              <Layers className="w-4 h-4 text-[#334155] shrink-0" aria-hidden="true" />
               <div className="min-w-0">
-                <p className="text-xs font-bold text-[#0f172a] truncate">
+                <p className="text-sm sm:text-base font-bold text-[#0f172a] truncate">
                   {isEs ? 'Proyecto de Práctica' : 'Practice Project'}
                 </p>
-                <p className="text-[11px] text-[#64748b] truncate">
+                <p className="text-xs sm:text-sm text-[#334155] truncate">
                   {isEs
                     ? '4 planos integrados (solo lectura)'
                     : '4 built-in trade sheets (read-only)'}
                 </p>
               </div>
             </div>
-            <span className="inline-flex items-center gap-1 rounded border border-[#cbd5e1] bg-white px-2 py-0.5 font-mono-tech text-[10px] font-bold text-[#64748b] shrink-0">
-              <Lock className="w-3 h-3" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 rounded border border-[#cbd5e1] bg-white px-2 py-0.5 font-mono-tech text-xs font-bold text-[#334155] shrink-0">
+              <Lock className="w-3.5 h-3.5" aria-hidden="true" />
               <span>{isEs ? 'Integrado' : 'Built-In'}</span>
             </span>
           </div>
         </div>
 
         {/* Footer */}
-        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 flex items-center justify-end shrink-0">
+        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 sm:px-4 flex items-center justify-end shrink-0">
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] px-4 rounded-md bg-[#0f172a] text-white text-xs sm:text-sm font-semibold hover:bg-[#1e293b] transition"
+            className="min-h-[42px] px-5 rounded-md bg-[#0f172a] text-white text-sm sm:text-base font-semibold hover:bg-[#1e293b] transition"
           >
             {isEs ? 'Listo' : 'Done'}
           </button>

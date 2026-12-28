@@ -782,7 +782,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="upload-plan-title"
@@ -791,16 +791,16 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
       }}
     >
       <div
-        className="w-full sm:max-w-2xl max-h-[94dvh] flex flex-col rounded-t-xl sm:rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
+        className="w-[calc(100vw-1rem)] max-w-2xl max-h-[94dvh] flex flex-col rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 shrink-0">
+        <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 sm:px-4 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <FileUp className="w-4 h-4 text-[#0284c7] shrink-0" aria-hidden="true" />
             <h2
               id="upload-plan-title"
-              className="font-mono-tech text-xs sm:text-sm font-bold uppercase tracking-wider text-[#0f172a] truncate"
+              className="font-mono-tech text-sm font-bold uppercase tracking-wider text-[#0f172a] truncate"
             >
               Subir Plano · Escáner de Detalles
             </h2>
@@ -811,18 +811,18 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
             disabled={isBusy}
             onClick={onClose}
             aria-label="Cerrar ventana"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#475569] hover:bg-[#e2e8f0] hover:text-[#0f172a] disabled:opacity-40 transition"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#334155] hover:bg-[#e2e8f0] hover:text-[#0f172a] disabled:opacity-40 transition"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 sm:px-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-4 space-y-3">
           {/* BYOK API Key Reminder if missing */}
           {!keyReady && (
-            <div className="rounded-md border border-[#f59e0b] bg-[#fffbeb] p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-              <div className="text-xs text-[#92400e] space-y-0.5">
+            <div className="rounded-md border border-[#f59e0b] bg-[#fffbeb] p-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="text-sm text-[#92400e] space-y-0.5 leading-snug">
                 <p className="font-semibold text-[#0f172a]">
                   Se requiere tu clave API de Gemini (BYOK)
                 </p>
@@ -834,9 +834,9 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
               <button
                 type="button"
                 onClick={onOpenSettings}
-                className="min-h-[40px] px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0f172a] text-white text-xs font-semibold hover:bg-[#1e293b] transition whitespace-nowrap shrink-0"
+                className="min-h-[40px] px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0f172a] text-white text-sm font-semibold hover:bg-[#1e293b] transition whitespace-nowrap shrink-0"
               >
-                <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                <KeyRound className="w-4 h-4" aria-hidden="true" />
                 <span>Configurar clave</span>
               </button>
             </div>
@@ -861,30 +861,30 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
           {/* Step 1: Dedicated Photo & PDF Pickers / Loaded Sheet Stage */}
           {!sourceImageUrl ? (
             renderingFile ? (
-              <div className="w-full min-h-[190px] cad-paper-bg rounded-md border-2 border-dashed border-[#94a3b8] p-6 flex flex-col items-center justify-center gap-2.5 text-center">
+              <div className="w-full min-h-[180px] cad-paper-bg rounded-md border-2 border-dashed border-[#94a3b8] p-5 flex flex-col items-center justify-center gap-2.5 text-center">
                 <Loader2 className="w-7 h-7 text-[#0d9488] animate-spin" aria-hidden="true" />
-                <p className="font-mono-tech text-xs font-bold text-[#0f172a]">
+                <p className="font-mono-tech text-sm font-bold text-[#0f172a]">
                   Renderizando plano...
                 </p>
               </div>
             ) : (
-              <div className="w-full cad-paper-bg rounded-md border border-[#cbd5e1] p-4 sm:p-5 space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="w-full cad-paper-bg rounded-md border border-[#cbd5e1] p-3 sm:p-4 space-y-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   {/* Button 1: Strictly image/* -> Android Native Photo Picker / Google Photos */}
                   <button
                     type="button"
                     onClick={() => photoInputRef.current?.click()}
                     disabled={renderingFile}
-                    className="group min-h-[124px] rounded-md border-2 border-[#0d9488] bg-white hover:bg-[#f0fdfa] p-4 flex flex-col items-center justify-center gap-2 text-center active:scale-[0.99] transition shadow-xs"
+                    className="group min-h-[112px] rounded-md border-2 border-[#0d9488] bg-white hover:bg-[#f0fdfa] p-3 flex flex-col items-center justify-center gap-2 text-center active:scale-[0.99] transition shadow-xs"
                   >
-                    <div className="w-11 h-11 rounded-md border border-[#99f6e4] bg-[#f0fdfa] flex items-center justify-center text-[#0d9488] group-hover:bg-[#ccfbf1] transition">
+                    <div className="w-10 h-10 rounded-md border border-[#99f6e4] bg-[#f0fdfa] flex items-center justify-center text-[#0d9488] group-hover:bg-[#ccfbf1] transition">
                       <ImageIcon className="w-5 h-5" aria-hidden="true" />
                     </div>
                     <div className="space-y-0.5">
-                      <p className="font-mono-tech text-xs sm:text-sm font-bold text-[#0f172a]">
+                      <p className="font-mono-tech text-sm sm:text-base font-bold text-[#0f172a]">
                         From Photos / Gallery
                       </p>
-                      <p className="text-[11px] text-[#475569] leading-snug">
+                      <p className="text-xs sm:text-sm text-[#334155] leading-snug">
                         Screenshots, camera photos &amp; Google Photos
                       </p>
                     </div>
@@ -895,48 +895,48 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                     type="button"
                     onClick={() => pdfInputRef.current?.click()}
                     disabled={renderingFile}
-                    className="group min-h-[124px] rounded-md border-2 border-[#cbd5e1] bg-white hover:border-[#0284c7] hover:bg-[#f0f9ff] p-4 flex flex-col items-center justify-center gap-2 text-center active:scale-[0.99] transition shadow-xs"
+                    className="group min-h-[112px] rounded-md border-2 border-[#cbd5e1] bg-white hover:border-[#0284c7] hover:bg-[#f0f9ff] p-3 flex flex-col items-center justify-center gap-2 text-center active:scale-[0.99] transition shadow-xs"
                   >
-                    <div className="w-11 h-11 rounded-md border border-[#bae6fd] bg-[#f0f9ff] flex items-center justify-center text-[#0284c7] group-hover:bg-[#e0f2fe] transition">
+                    <div className="w-10 h-10 rounded-md border border-[#bae6fd] bg-[#f0f9ff] flex items-center justify-center text-[#0284c7] group-hover:bg-[#e0f2fe] transition">
                       <FileText className="w-5 h-5" aria-hidden="true" />
                     </div>
                     <div className="space-y-0.5">
-                      <p className="font-mono-tech text-xs sm:text-sm font-bold text-[#0f172a]">
+                      <p className="font-mono-tech text-sm sm:text-base font-bold text-[#0f172a]">
                         From PDF Plan Set
                       </p>
-                      <p className="text-[11px] text-[#475569] leading-snug">
+                      <p className="text-xs sm:text-sm text-[#334155] leading-snug">
                         Single or multi-page PDF construction sheets
                       </p>
                     </div>
                   </button>
                 </div>
 
-                <p className="text-center text-[11px] text-[#64748b]">
+                <p className="text-center text-xs sm:text-sm text-[#334155]">
                   Crop a single detail after loading for the cleanest auto-masks.
                 </p>
               </div>
             )
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {/* Top Controls Bar above Cropper */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 min-w-0 flex-wrap">
                   <button
                     type="button"
                     disabled={isBusy || renderingFile}
                     onClick={() => photoInputRef.current?.click()}
-                    className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-xs font-medium text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a] disabled:opacity-45 transition whitespace-nowrap"
+                    className="min-h-[38px] px-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[13px] sm:text-sm font-medium text-[#334155] hover:border-[#0d9488] hover:text-[#0f172a] disabled:opacity-45 transition whitespace-nowrap"
                   >
-                    <ImageIcon className="w-3.5 h-3.5 text-[#0d9488]" aria-hidden="true" />
+                    <ImageIcon className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
                     <span>Photo</span>
                   </button>
                   <button
                     type="button"
                     disabled={isBusy || renderingFile}
                     onClick={() => pdfInputRef.current?.click()}
-                    className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-xs font-medium text-[#334155] hover:border-[#0284c7] hover:text-[#0f172a] disabled:opacity-45 transition whitespace-nowrap"
+                    className="min-h-[38px] px-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[13px] sm:text-sm font-medium text-[#334155] hover:border-[#0284c7] hover:text-[#0f172a] disabled:opacity-45 transition whitespace-nowrap"
                   >
-                    <FileText className="w-3.5 h-3.5 text-[#0284c7]" aria-hidden="true" />
+                    <FileText className="w-4 h-4 text-[#0284c7]" aria-hidden="true" />
                     <span>PDF</span>
                   </button>
 
@@ -947,7 +947,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                         disabled={pdfPageNum <= 1 || renderingFile || isBusy}
                         onClick={() => void handleChangePdfPage(pdfPageNum - 1)}
                         aria-label={isEs ? 'Página anterior' : 'Previous page'}
-                        className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded text-[#334155] hover:bg-white hover:text-[#0f172a] disabled:opacity-35 transition"
+                        className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded text-[#334155] hover:bg-white hover:text-[#0f172a] disabled:opacity-35 transition"
                       >
                         <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -962,7 +962,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                             }
                           }}
                           aria-label={isEs ? 'Ir a la página del PDF' : 'Jump to PDF page'}
-                          className="appearance-none min-h-[30px] pl-2 pr-6 rounded bg-transparent hover:bg-white focus:bg-white font-mono-tech tabular-nums text-[11px] font-bold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 disabled:opacity-45 cursor-pointer transition"
+                          className="appearance-none min-h-[32px] pl-2 pr-6 rounded bg-transparent hover:bg-white focus:bg-white font-mono-tech tabular-nums text-xs sm:text-[13px] font-bold text-[#0f172a] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 disabled:opacity-45 cursor-pointer transition"
                         >
                           {Array.from({ length: pdfPageCount }, (_, idx) => {
                             const pageNumber = idx + 1;
@@ -976,7 +976,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                           })}
                         </select>
                         <ChevronDown
-                          className="w-3.5 h-3.5 text-[#475569] pointer-events-none absolute right-1.5"
+                          className="w-3.5 h-3.5 text-[#334155] pointer-events-none absolute right-1.5"
                           aria-hidden="true"
                         />
                       </div>
@@ -985,7 +985,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                         disabled={pdfPageNum >= pdfPageCount || renderingFile || isBusy}
                         onClick={() => void handleChangePdfPage(pdfPageNum + 1)}
                         aria-label={isEs ? 'Página siguiente' : 'Next page'}
-                        className="min-h-[30px] min-w-[30px] flex items-center justify-center rounded text-[#334155] hover:bg-white hover:text-[#0f172a] disabled:opacity-35 transition"
+                        className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded text-[#334155] hover:bg-white hover:text-[#0f172a] disabled:opacity-35 transition"
                       >
                         <ChevronRight className="w-4 h-4" aria-hidden="true" />
                       </button>
@@ -998,39 +998,39 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                     type="button"
                     disabled={isBusy || renderingFile}
                     onClick={handleResetDetailCrop}
-                    className={`min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-xs font-medium disabled:opacity-45 transition whitespace-nowrap ${
+                    className={`min-h-[38px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-[13px] sm:text-sm font-medium disabled:opacity-45 transition whitespace-nowrap ${
                       !autoDetectMode && !isFullPage
                         ? 'border-[#0284c7] bg-[#e0f2fe] text-[#0369a1]'
                         : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#94a3b8]'
                     }`}
                   >
-                    <Crop className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Crop className="w-4 h-4" aria-hidden="true" />
                     <span>{isEs ? 'Recortar detalle' : 'Crop detail'}</span>
                   </button>
                   <button
                     type="button"
                     disabled={isBusy || renderingFile}
                     onClick={handleUseFullPage}
-                    className={`min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-xs font-medium disabled:opacity-45 transition whitespace-nowrap ${
+                    className={`min-h-[38px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-[13px] sm:text-sm font-medium disabled:opacity-45 transition whitespace-nowrap ${
                       !autoDetectMode && isFullPage
                         ? 'border-[#0284c7] bg-[#e0f2fe] text-[#0369a1]'
                         : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#94a3b8]'
                     }`}
                   >
-                    <Maximize className="w-3.5 h-3.5" aria-hidden="true" />
+                    <Maximize className="w-4 h-4" aria-hidden="true" />
                     <span>{isEs ? 'Usar página completa' : 'Use full page'}</span>
                   </button>
                   <button
                     type="button"
                     disabled={isBusy || renderingFile}
                     onClick={() => void handleAutoDetectDetails(false)}
-                    className={`min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-xs font-semibold disabled:opacity-45 transition whitespace-nowrap ${
+                    className={`min-h-[38px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-[13px] sm:text-sm font-semibold disabled:opacity-45 transition whitespace-nowrap ${
                       autoDetectMode
                         ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f766e]'
                         : 'border-[#99f6e4] bg-white text-[#0f766e] hover:border-[#0d9488] hover:bg-[#f0fdfa]'
                     }`}
                   >
-                    <LayoutGrid className="w-3.5 h-3.5" aria-hidden="true" />
+                    <LayoutGrid className="w-4 h-4" aria-hidden="true" />
                     <span>{isEs ? 'Auto-detectar detalles' : 'Auto-detect details'}</span>
                   </button>
                 </div>
@@ -1038,21 +1038,21 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
 
               {/* Preview Stage: Either Manual ZoomableCropper OR Auto-Detect Overlay & Review */}
               {renderingFile ? (
-                <div className="w-full h-[42vh] sm:h-[46vh] min-h-[250px] rounded-md border border-[#cbd5e1] bg-[#f1f5f9] flex flex-col items-center justify-center gap-2 text-[#334155]">
+                <div className="w-full h-[42vh] sm:h-[46vh] min-h-[240px] rounded-md border border-[#cbd5e1] bg-[#f1f5f9] flex flex-col items-center justify-center gap-2 text-[#334155]">
                   <Loader2 className="w-6 h-6 text-[#0284c7] animate-spin" aria-hidden="true" />
-                  <span className="font-mono-tech text-xs">
+                  <span className="font-mono-tech text-sm">
                     {isEs ? `Cargando página ${pdfPageNum}...` : `Rendering page ${pdfPageNum}...`}
                   </span>
                 </div>
               ) : autoDetectMode ? (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {detectingDetails ? (
-                    <div className="w-full min-h-[240px] cad-paper-bg rounded-md border border-[#99f6e4] p-6 flex flex-col items-center justify-center gap-2.5 text-center">
+                    <div className="w-full min-h-[220px] cad-paper-bg rounded-md border border-[#99f6e4] p-4 flex flex-col items-center justify-center gap-2 text-center">
                       <Loader2 className="w-7 h-7 text-[#0d9488] animate-spin" aria-hidden="true" />
-                      <p className="font-mono-tech text-xs sm:text-sm font-bold text-[#0f172a]">
+                      <p className="font-mono-tech text-sm sm:text-base font-bold text-[#0f172a]">
                         {isEs ? 'Buscando detalles en la hoja...' : 'Detecting details on sheet...'}
                       </p>
-                      <p className="text-[11px] text-[#64748b] max-w-sm">
+                      <p className="text-sm text-[#334155] max-w-sm leading-snug">
                         {isEs
                           ? 'Identificando secciones, detalles y diagramas (ignorando cuadros de título y notas generales).'
                           : 'Locating sections, details, and diagrams while ignoring title blocks and general notes.'}
@@ -1061,7 +1061,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                   ) : (
                     <>
                       {/* Sheet Preview with Numbered Teal Overlay Boxes */}
-                      <div className="w-full rounded-md border border-[#cbd5e1] bg-[#f1f5f9] p-2 flex items-center justify-center overflow-hidden">
+                      <div className="w-full rounded-md border border-[#cbd5e1] bg-[#f1f5f9] p-1.5 flex items-center justify-center overflow-hidden">
                         <div className="relative inline-block max-w-full leading-none">
                           <img
                             src={sourceImageUrl}
@@ -1114,7 +1114,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                                 className={`absolute border-2 rounded-[2px] transition text-left focus:outline-none focus:ring-2 focus:ring-[#0d9488] ${boxStyleClass}`}
                               >
                                 <span
-                                  className={`absolute -top-0.5 -left-0.5 min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center rounded-br-[3px] font-mono-tech text-[10px] font-bold text-white shadow-xs ${badgeBgClass}`}
+                                  className={`absolute -top-0.5 -left-0.5 min-w-[20px] h-[20px] px-1 inline-flex items-center justify-center rounded-br-[3px] font-mono-tech text-[11px] font-bold text-white shadow-xs ${badgeBgClass}`}
                                 >
                                   {detail.status === 'saved' ? '✓' : detail.index}
                                 </span>
@@ -1126,14 +1126,14 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
 
                       {/* Live Batch Scanning Progress Banner */}
                       {batchRunning && batchProgress && (
-                        <div className="rounded-md border border-[#99f6e4] bg-[#f0fdfa] p-3 space-y-2">
+                        <div className="rounded-md border border-[#99f6e4] bg-[#f0fdfa] p-2.5 space-y-2">
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
                               <Loader2
                                 className="w-4 h-4 text-[#0d9488] animate-spin shrink-0"
                                 aria-hidden="true"
                               />
-                              <p className="font-mono-tech text-xs font-bold text-[#0f172a] truncate">
+                              <p className="font-mono-tech text-sm font-bold text-[#0f172a] truncate">
                                 {isEs
                                   ? `Escaneando ${batchProgress.current} de ${batchProgress.total}: ${batchProgress.currentTitle}...`
                                   : `Scanning ${batchProgress.current} of ${batchProgress.total}: ${batchProgress.currentTitle}...`}
@@ -1142,12 +1142,12 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                             <button
                               type="button"
                               onClick={handleCancelBatch}
-                              className="min-h-[32px] px-2.5 rounded border border-[#f87171] bg-white text-[11px] font-semibold text-[#b91c1c] hover:bg-[#fef2f2] transition whitespace-nowrap shrink-0"
+                              className="min-h-[36px] px-2.5 rounded border border-[#f87171] bg-white text-xs sm:text-sm font-semibold text-[#b91c1c] hover:bg-[#fef2f2] transition whitespace-nowrap shrink-0"
                             >
                               {isEs ? 'Cancelar' : 'Cancel'}
                             </button>
                           </div>
-                          <div className="w-full h-1.5 rounded-full bg-[#ccfbf1] overflow-hidden">
+                          <div className="w-full h-2 rounded-full bg-[#ccfbf1] overflow-hidden">
                             <div
                               className="h-full bg-[#0d9488] transition-all duration-300"
                               style={{
@@ -1158,7 +1158,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                               }}
                             />
                           </div>
-                          <p className="font-mono-tech text-[10px] text-[#0f766e]">
+                          <p className="font-mono-tech text-xs text-[#0f766e]">
                             {isEs
                               ? `${batchProgress.savedCount} guardados · los planos ya guardados se conservan si cancelas`
                               : `${batchProgress.savedCount} saved · already-saved sheets are kept if you cancel`}
@@ -1169,27 +1169,27 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                       {/* Detected Details Editable Checklist */}
                       {detectedDetails.length > 0 && (
                         <div className="rounded-md border border-[#cbd5e1] bg-white overflow-hidden">
-                          <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] bg-[#f8fafc] px-3 py-2">
-                            <span className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#334155]">
+                          <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] bg-[#f8fafc] px-2.5 py-2">
+                            <span className="font-mono-tech text-xs sm:text-sm font-bold uppercase tracking-wider text-[#334155]">
                               {isEs
-                                ? `${checkedCount} de ${detectedDetails.length} detalles seleccionados`
-                                : `${checkedCount} of ${detectedDetails.length} details selected`}
+                                ? `${checkedCount} de ${detectedDetails.length} seleccionados`
+                                : `${checkedCount} of ${detectedDetails.length} selected`}
                             </span>
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-center gap-2.5">
                               <button
                                 type="button"
                                 disabled={batchRunning}
                                 onClick={() =>
                                   handleToggleAllDetails(checkedCount < detectedDetails.length)
                                 }
-                                className="font-mono-tech text-[11px] font-bold text-[#0d9488] hover:text-[#0f766e] disabled:opacity-40 transition"
+                                className="font-mono-tech text-xs sm:text-sm font-bold text-[#0d9488] hover:text-[#0f766e] disabled:opacity-40 transition"
                               >
                                 {checkedCount < detectedDetails.length
                                   ? isEs
-                                    ? 'Seleccionar todos'
+                                    ? 'Todos'
                                     : 'Select all'
                                   : isEs
-                                    ? 'Deseleccionar'
+                                    ? 'Ninguno'
                                     : 'Clear all'}
                               </button>
                               <button
@@ -1197,9 +1197,9 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                                 disabled={batchRunning}
                                 onClick={() => void handleAutoDetectDetails(true)}
                                 title={isEs ? 'Volver a detectar' : 'Re-detect details'}
-                                className="inline-flex items-center gap-1 font-mono-tech text-[11px] font-semibold text-[#475569] hover:text-[#0f172a] disabled:opacity-40 transition"
+                                className="inline-flex items-center gap-1 font-mono-tech text-xs sm:text-sm font-semibold text-[#334155] hover:text-[#0f172a] disabled:opacity-40 transition"
                               >
-                                <RefreshCw className="w-3 h-3" aria-hidden="true" />
+                                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                                 <span className="hidden sm:inline">
                                   {isEs ? 'Re-detectar' : 'Re-detect'}
                                 </span>
@@ -1207,15 +1207,15 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                             </div>
                           </div>
 
-                          <div className="divide-y divide-[#e2e8f0] max-h-[220px] overflow-y-auto">
+                          <div className="divide-y divide-[#e2e8f0] max-h-[240px] overflow-y-auto">
                             {detectedDetails.map((detail) => (
                               <div
                                 key={detail.id}
-                                className={`px-2.5 py-2 flex flex-col gap-1.5 transition ${
+                                className={`px-2 py-1.5 flex flex-col gap-1 transition ${
                                   detail.checked ? 'bg-white' : 'bg-[#f8fafc] opacity-65'
                                 }`}
                               >
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
                                     disabled={batchRunning}
@@ -1225,20 +1225,20 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                                         ? `Deselect ${detail.title}`
                                         : `Select ${detail.title}`
                                     }
-                                    className={`w-6 h-6 rounded border flex items-center justify-center shrink-0 transition ${
+                                    className={`w-7 h-7 rounded border flex items-center justify-center shrink-0 transition ${
                                       detail.checked
                                         ? 'border-[#0d9488] bg-[#0d9488] text-white'
                                         : 'border-[#cbd5e1] bg-white text-transparent'
                                     }`}
                                   >
                                     {detail.checked ? (
-                                      <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <Check className="w-4 h-4" aria-hidden="true" />
                                     ) : (
-                                      <Square className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <Square className="w-4 h-4" aria-hidden="true" />
                                     )}
                                   </button>
 
-                                  <span className="font-mono-tech text-[11px] font-bold text-white bg-[#0d9488] rounded px-1.5 py-0.5 shrink-0">
+                                  <span className="font-mono-tech text-xs font-bold text-white bg-[#0d9488] rounded px-1.5 py-0.5 shrink-0">
                                     #{detail.index}
                                   </span>
 
@@ -1250,7 +1250,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                                       handleUpdateDetailTitle(detail.id, e.target.value)
                                     }
                                     aria-label={`Detail ${detail.index} title`}
-                                    className="flex-1 min-w-0 min-h-[34px] rounded border border-[#cbd5e1] bg-white px-2 py-1 text-xs font-medium text-[#0f172a] focus:border-[#0d9488] focus:outline-none disabled:bg-[#f8fafc]"
+                                    className="flex-1 min-w-0 min-h-[38px] rounded border border-[#cbd5e1] bg-white px-2 py-1 text-sm sm:text-base font-medium text-[#0f172a] focus:border-[#0d9488] focus:outline-none disabled:bg-[#f8fafc]"
                                   />
 
                                   <select
@@ -1263,7 +1263,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                                       )
                                     }
                                     aria-label={`Detail ${detail.index} trade`}
-                                    className="min-h-[34px] rounded border border-[#cbd5e1] bg-white px-1.5 py-1 font-mono-tech text-[11px] font-bold text-[#0f172a] focus:border-[#0d9488] focus:outline-none disabled:bg-[#f8fafc] shrink-0"
+                                    className="min-h-[38px] rounded border border-[#cbd5e1] bg-white px-1.5 py-1 font-mono-tech text-xs sm:text-sm font-bold text-[#0f172a] focus:border-[#0d9488] focus:outline-none disabled:bg-[#f8fafc] shrink-0"
                                   >
                                     {TRADE_TAGS.map((tag) => (
                                       <option key={tag} value={tag}>
@@ -1274,22 +1274,22 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                                 </div>
 
                                 {detail.status !== 'idle' && (
-                                  <div className="pl-8 flex items-center gap-1.5 font-mono-tech text-[11px]">
+                                  <div className="pl-8 flex items-center gap-1.5 font-mono-tech text-xs">
                                     {detail.status === 'scanning' && (
                                       <span className="inline-flex items-center gap-1 text-[#0284c7] font-semibold">
-                                        <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
+                                        <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
                                         {isEs ? 'Escaneando notas...' : 'Scanning callouts...'}
                                       </span>
                                     )}
                                     {detail.status === 'saved' && (
                                       <span className="inline-flex items-center gap-1 text-[#15803d] font-semibold">
-                                        <Check className="w-3 h-3" aria-hidden="true" />
+                                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
                                         {isEs ? 'Guardado en el proyecto' : 'Saved to project'}
                                       </span>
                                     )}
                                     {detail.status === 'error' && (
                                       <span className="inline-flex items-center gap-1 text-[#b91c1c]">
-                                        <AlertCircle className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                        <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                         <span className="truncate">
                                           {isEs ? 'Omitido: ' : 'Skipped: '}
                                           {detail.errorText}
@@ -1316,7 +1316,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                     disabled={isBusy}
                     interfaceLang={interfaceLang}
                   />
-                  <p className="text-[11px] text-[#64748b] font-mono-tech">
+                  <p className="text-xs sm:text-sm text-[#334155] font-mono-tech leading-snug">
                     {isEs
                       ? 'Pellizca o usa + / − (hasta 5×) para acercar y arrastrar las esquinas turquesa sobre un solo detalle.'
                       : 'Pinch or use + / − (up to 5×) to zoom in and drag the teal corners onto a single detail.'}
@@ -1327,11 +1327,11 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
           )}
 
           {/* Step 2: Project Selector (defaults to active custom project or quick-create) */}
-          <div className="space-y-1.5 pt-1">
+          <div className="space-y-1.5 pt-0.5">
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="upload-project-select"
-                className="font-mono-tech text-xs font-bold text-[#0f172a]"
+                className="font-mono-tech text-sm font-bold text-[#0f172a]"
               >
                 {isEs ? 'Proyecto destino' : 'Project'}
               </label>
@@ -1339,9 +1339,9 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                 type="button"
                 disabled={isBusy}
                 onClick={() => setCreatingNewProject((prev) => !prev)}
-                className="inline-flex items-center gap-1 font-mono-tech text-[11px] font-bold text-[#0d9488] hover:text-[#0f766e] disabled:opacity-40 transition"
+                className="inline-flex items-center gap-1 font-mono-tech text-xs sm:text-sm font-bold text-[#0d9488] hover:text-[#0f766e] disabled:opacity-40 transition"
               >
-                <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                <FolderPlus className="w-4 h-4" aria-hidden="true" />
                 <span>
                   {creatingNewProject
                     ? isEs
@@ -1368,13 +1368,13 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                   }}
                   placeholder={isEs ? 'Ej. Remodelación McDougall' : 'e.g. McDougall Remodel'}
                   disabled={isBusy}
-                  className="flex-1 min-h-[42px] rounded-md border border-[#0d9488] bg-white px-3 py-2 text-sm text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20"
+                  className="flex-1 min-h-[42px] rounded-md border border-[#0d9488] bg-white px-3 py-2 text-sm sm:text-base text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20"
                 />
                 <button
                   type="button"
                   disabled={isBusy || !newProjectName.trim()}
                   onClick={() => void handleQuickCreateProject()}
-                  className="min-h-[42px] px-3.5 rounded-md bg-[#0d9488] text-white text-xs font-semibold hover:bg-[#0f766e] disabled:opacity-40 transition whitespace-nowrap"
+                  className="min-h-[42px] px-3.5 rounded-md bg-[#0d9488] text-white text-sm font-semibold hover:bg-[#0f766e] disabled:opacity-40 transition whitespace-nowrap"
                 >
                   {isEs ? 'Crear' : 'Create'}
                 </button>
@@ -1385,7 +1385,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                 value={selectedProjectId}
                 onChange={(e) => setSelectedProjectId(e.target.value)}
                 disabled={isBusy}
-                className="w-full min-h-[42px] rounded-md border border-[#cbd5e1] bg-white px-3 py-2 text-sm text-[#0f172a] focus:border-[#0d9488] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20"
+                className="w-full min-h-[42px] rounded-md border border-[#cbd5e1] bg-white px-3 py-2 text-sm sm:text-base text-[#0f172a] focus:border-[#0d9488] focus:outline-none focus:ring-2 focus:ring-[#0d9488]/20"
               >
                 {projects.length === 0 ? (
                   <option value="">
@@ -1404,11 +1404,11 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
 
           {/* Step 3: Single-Sheet Title + Trade Tag (hidden when Auto-Detect checklist is active) */}
           {!autoDetectMode && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <div className="space-y-1.5">
                 <label
                   htmlFor="custom-deck-title"
-                  className="font-mono-tech text-xs font-bold text-[#0f172a]"
+                  className="font-mono-tech text-sm font-bold text-[#0f172a]"
                 >
                   {isEs ? 'Título del plano' : 'Sheet Title'}
                 </label>
@@ -1419,12 +1419,12 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                   onChange={(e) => setDeckTitle(e.target.value)}
                   placeholder="Ej. McDougall S-1 Footing"
                   disabled={isBusy}
-                  className="w-full min-h-[42px] rounded-md border border-[#cbd5e1] bg-white px-3 py-2 text-sm text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0284c7] focus:outline-none focus:ring-2 focus:ring-[#0284c7]/20"
+                  className="w-full min-h-[42px] rounded-md border border-[#cbd5e1] bg-white px-3 py-2 text-sm sm:text-base text-[#0f172a] placeholder:text-[#94a3b8] focus:border-[#0284c7] focus:outline-none focus:ring-2 focus:ring-[#0284c7]/20"
                 />
               </div>
 
               <div className="space-y-1.5">
-                <span className="block font-mono-tech text-xs font-bold text-[#0f172a]">
+                <span className="block font-mono-tech text-sm font-bold text-[#0f172a]">
                   Especialidad (Trade)
                 </span>
                 <div className="flex flex-wrap gap-1.5">
@@ -1436,7 +1436,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                         type="button"
                         disabled={isBusy}
                         onClick={() => setTrade(tag)}
-                        className={`min-h-[36px] px-2.5 rounded-md border font-mono-tech text-[11px] font-bold transition whitespace-nowrap ${
+                        className={`min-h-[38px] px-2.5 rounded-md border font-mono-tech text-xs sm:text-sm font-bold transition whitespace-nowrap ${
                           active
                             ? 'border-[#0f172a] bg-[#0f172a] text-white'
                             : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0284c7] hover:text-[#0f172a]'
@@ -1454,7 +1454,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-md border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c]"
+              className="rounded-md border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-sm font-medium text-[#b91c1c] leading-snug"
             >
               {errorMsg}
             </div>
@@ -1462,12 +1462,12 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
         </div>
 
         {/* Footer Actions */}
-        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 flex items-center justify-between gap-3 shrink-0">
+        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 sm:px-4 flex items-center justify-between gap-2 shrink-0">
           {batchRunning ? (
             <button
               type="button"
               onClick={handleCancelBatch}
-              className="min-h-[44px] px-4 rounded-md border border-[#f87171] bg-[#fef2f2] text-xs sm:text-sm font-semibold text-[#b91c1c] hover:bg-[#fee2e2] transition whitespace-nowrap"
+              className="min-h-[44px] px-3.5 rounded-md border border-[#f87171] bg-[#fef2f2] text-sm sm:text-base font-semibold text-[#b91c1c] hover:bg-[#fee2e2] transition whitespace-nowrap"
             >
               {isEs ? 'Cancelar lote' : 'Cancel batch'}
             </button>
@@ -1476,7 +1476,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
               type="button"
               disabled={isBusy}
               onClick={onClose}
-              className="min-h-[44px] px-4 rounded-md border border-[#cbd5e1] bg-white text-xs sm:text-sm font-semibold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-40 transition whitespace-nowrap"
+              className="min-h-[44px] px-3.5 rounded-md border border-[#cbd5e1] bg-white text-sm sm:text-base font-semibold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-40 transition whitespace-nowrap"
             >
               {isEs ? 'Cancelar' : 'Cancel'}
             </button>
@@ -1493,7 +1493,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
                 checkedCount === 0
               }
               onClick={() => void handleStartBatchScan()}
-              className="min-h-[44px] px-5 inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] text-white text-xs sm:text-sm font-semibold hover:bg-[#0f766e] disabled:opacity-45 active:scale-[0.98] transition whitespace-nowrap"
+              className="min-h-[44px] px-4 inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] text-white text-sm sm:text-base font-semibold hover:bg-[#0f766e] disabled:opacity-45 active:scale-[0.98] transition whitespace-nowrap"
             >
               {batchRunning ? (
                 <>
@@ -1528,7 +1528,7 @@ export const UploadPlanModal: React.FC<UploadPlanModalProps> = ({
               type="button"
               disabled={isBusy || renderingFile || !sourceImageUrl}
               onClick={handleScanAndCreate}
-              className="min-h-[44px] px-5 inline-flex items-center justify-center gap-2 rounded-md bg-[#0284c7] text-white text-xs sm:text-sm font-semibold hover:bg-[#0369a1] disabled:opacity-45 active:scale-[0.98] transition whitespace-nowrap"
+              className="min-h-[44px] px-4 inline-flex items-center justify-center gap-2 rounded-md bg-[#0284c7] text-white text-sm sm:text-base font-semibold hover:bg-[#0369a1] disabled:opacity-45 active:scale-[0.98] transition whitespace-nowrap"
             >
               {scanning ? (
                 <>

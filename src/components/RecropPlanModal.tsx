@@ -145,7 +145,7 @@ export const RecropPlanModal: React.FC<RecropPlanModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="recrop-plan-title"
@@ -154,21 +154,21 @@ export const RecropPlanModal: React.FC<RecropPlanModalProps> = ({
       }}
     >
       <div
-        className="w-full sm:max-w-2xl max-h-[94dvh] flex flex-col rounded-t-xl sm:rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
+        className="w-[calc(100vw-1rem)] max-w-2xl max-h-[94dvh] flex flex-col rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 shrink-0">
+        <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 sm:px-4 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Crop className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
             <div className="min-w-0">
               <h2
                 id="recrop-plan-title"
-                className="font-mono-tech text-xs sm:text-sm font-bold uppercase tracking-wider text-[#0f172a] truncate"
+                className="font-mono-tech text-sm font-bold uppercase tracking-wider text-[#0f172a] truncate"
               >
                 {isEs ? 'Recortar plano guardado' : 'Re-Crop Saved Plan'}
               </h2>
-              <p className="text-[11px] text-[#64748b] truncate">
+              <p className="text-xs sm:text-sm text-[#334155] truncate">
                 {plan.sheetCode} · {plan.title}
               </p>
             </div>
@@ -179,27 +179,27 @@ export const RecropPlanModal: React.FC<RecropPlanModalProps> = ({
             disabled={busy}
             onClick={onClose}
             aria-label={isEs ? 'Cerrar' : 'Close'}
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#475569] hover:bg-[#e2e8f0] hover:text-[#0f172a] disabled:opacity-40 transition shrink-0"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#334155] hover:bg-[#e2e8f0] hover:text-[#0f172a] disabled:opacity-40 transition shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
         {/* Scrollable Content */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 sm:px-5 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-2.5 sm:px-4 space-y-2.5">
           {/* Quick Frame Controls + Live Callout Keep Counter */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div
-              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-[11px] font-bold ${
+              className={`inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1 font-mono-tech text-xs sm:text-sm font-bold ${
                 remapPreview.keptCount === 0 && plan.callouts.length > 0
                   ? 'border-[#fde68a] bg-[#fffbeb] text-[#b45309]'
                   : 'border-[#bbf7d0] bg-[#ecfdf5] text-[#065f46]'
               }`}
             >
               {remapPreview.keptCount === 0 && plan.callouts.length > 0 ? (
-                <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
               ) : (
-                <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <Check className="w-4 h-4 shrink-0" aria-hidden="true" />
               )}
               <span>
                 {isEs
@@ -217,26 +217,26 @@ export const RecropPlanModal: React.FC<RecropPlanModalProps> = ({
                 type="button"
                 disabled={busy}
                 onClick={() => setCrop({ x: 0.08, y: 0.08, w: 0.84, h: 0.84 })}
-                className={`min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded-md border text-xs font-medium transition ${
+                className={`min-h-[38px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-sm font-medium transition ${
                   !isFullPage
                     ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f766e]'
                     : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#94a3b8]'
                 }`}
               >
-                <Crop className="w-3.5 h-3.5" aria-hidden="true" />
+                <Crop className="w-4 h-4" aria-hidden="true" />
                 <span>{isEs ? 'Detalle' : 'Detail'}</span>
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => setCrop({ x: 0, y: 0, w: 1, h: 1 })}
-                className={`min-h-[34px] px-2.5 inline-flex items-center gap-1 rounded-md border text-xs font-medium transition ${
+                className={`min-h-[38px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-sm font-medium transition ${
                   isFullPage
                     ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f766e]'
                     : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#94a3b8]'
                 }`}
               >
-                <Maximize className="w-3.5 h-3.5" aria-hidden="true" />
+                <Maximize className="w-4 h-4" aria-hidden="true" />
                 <span>{isEs ? 'Completo' : 'Full'}</span>
               </button>
             </div>
@@ -253,7 +253,7 @@ export const RecropPlanModal: React.FC<RecropPlanModalProps> = ({
             previewCallouts={plan.callouts}
           />
 
-          <p className="text-[11px] text-[#64748b] leading-snug">
+          <p className="text-xs sm:text-sm text-[#334155] leading-snug">
             {isEs
               ? 'Las etiquetas en verde se reajustan automáticamente al nuevo recorte sin gastar llamadas API. Las rojas fuera del marco se omitirán.'
               : 'Green callouts remap automatically to the new crop with zero API calls. Red callouts outside the frame will be dropped.'}
@@ -262,16 +262,16 @@ export const RecropPlanModal: React.FC<RecropPlanModalProps> = ({
           {errorMsg && (
             <div
               role="alert"
-              className="rounded-md border border-[#fecaca] bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#b91c1c] flex flex-wrap items-center justify-between gap-2"
+              className="rounded-md border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-sm font-medium text-[#b91c1c] flex flex-wrap items-center justify-between gap-2 leading-snug"
             >
               <span>{errorMsg}</span>
               {!keyReady && (
                 <button
                   type="button"
                   onClick={onOpenSettings}
-                  className="inline-flex items-center gap-1 rounded bg-[#0f172a] px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-[#1e293b]"
+                  className="inline-flex items-center gap-1.5 rounded bg-[#0f172a] px-2.5 py-1.5 text-xs sm:text-sm font-semibold text-white hover:bg-[#1e293b]"
                 >
-                  <KeyRound className="w-3 h-3" aria-hidden="true" />
+                  <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>{isEs ? 'Ajustes' : 'Settings'}</span>
                 </button>
               )}
@@ -280,12 +280,12 @@ export const RecropPlanModal: React.FC<RecropPlanModalProps> = ({
         </div>
 
         {/* Footer Actions: Zero-API Save Crop + Optional Re-Scan with AI */}
-        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 sm:px-4 flex flex-wrap items-center justify-between gap-2 shrink-0">
           <button
             type="button"
             disabled={busy}
             onClick={onClose}
-            className="min-h-[42px] px-3.5 rounded-md border border-[#cbd5e1] bg-white text-xs sm:text-sm font-semibold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-40 transition whitespace-nowrap"
+            className="min-h-[42px] px-3.5 rounded-md border border-[#cbd5e1] bg-white text-sm sm:text-base font-semibold text-[#334155] hover:bg-[#f1f5f9] disabled:opacity-40 transition whitespace-nowrap"
           >
             {isEs ? 'Cancelar' : 'Cancel'}
           </button>
@@ -295,7 +295,7 @@ export const RecropPlanModal: React.FC<RecropPlanModalProps> = ({
               type="button"
               disabled={busy}
               onClick={() => void handleCropAndRescan()}
-              className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#0284c7] bg-[#f0f9ff] text-[#0369a1] text-xs sm:text-sm font-semibold hover:bg-[#e0f2fe] disabled:opacity-45 active:scale-[0.98] transition whitespace-nowrap"
+              className="min-h-[42px] px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#0284c7] bg-[#f0f9ff] text-[#0369a1] text-sm sm:text-base font-semibold hover:bg-[#e0f2fe] disabled:opacity-45 active:scale-[0.98] transition whitespace-nowrap"
             >
               {busyMode === 'rescan' ? (
                 <>
@@ -314,7 +314,7 @@ export const RecropPlanModal: React.FC<RecropPlanModalProps> = ({
               type="button"
               disabled={busy || (remapPreview.keptCount === 0 && plan.callouts.length > 0)}
               onClick={() => void handleSaveCropOnly()}
-              className="min-h-[42px] px-4 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0d9488] text-white text-xs sm:text-sm font-bold hover:bg-[#0f766e] disabled:opacity-45 active:scale-[0.98] transition whitespace-nowrap shadow-xs"
+              className="min-h-[42px] px-4 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0d9488] text-white text-sm sm:text-base font-bold hover:bg-[#0f766e] disabled:opacity-45 active:scale-[0.98] transition whitespace-nowrap shadow-xs"
             >
               {busyMode === 'save' ? (
                 <>

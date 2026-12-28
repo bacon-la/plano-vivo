@@ -125,7 +125,7 @@ function renderMasteryStars(
     <span
       aria-label={`${record.stars} of 5 stars, ${record.bestAccuracy}% best`}
       className={`inline-flex items-center gap-1 font-mono-tech tabular-nums leading-none shrink-0 ${
-        variant === 'card' ? 'text-[11px]' : 'text-[10px]'
+        variant === 'card' ? 'text-xs' : 'text-[11px]'
       }`}
     >
       <span className="tracking-[-0.06em]" aria-hidden="true">
@@ -1585,10 +1585,10 @@ export default function App() {
       {/* PART 1: CLEAN CAD TITLE-BLOCK HEADER + PROJECT SWITCHER           */}
       {/* ================================================================= */}
       <header className="w-full border-b border-[#cbd5e1] bg-white shrink-0 z-30">
-        <div className="mx-auto max-w-7xl px-2.5 sm:px-5 h-12 sm:h-14 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1">
+        <div className="mx-auto max-w-7xl px-2 sm:px-4 h-11 sm:h-12 flex items-center justify-between gap-1.5">
+          <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 flex-1">
             {/* Wordmark */}
-            <div className="flex items-baseline gap-1.5 shrink-0">
+            <div className="flex items-baseline gap-1 shrink-0">
               <span className="font-mono-tech text-base sm:text-lg font-bold tracking-tight text-[#0f172a] whitespace-nowrap">
                 Plano<span className="text-[#0d9488]">Vivo</span>
               </span>
@@ -1608,7 +1608,7 @@ export default function App() {
                 }}
                 aria-expanded={showProjectMenu}
                 aria-haspopup="listbox"
-                className={`min-h-[34px] max-w-[185px] sm:max-w-[260px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-xs font-semibold transition ${
+                className={`min-h-[36px] max-w-[195px] sm:max-w-[270px] px-2.5 inline-flex items-center gap-1.5 rounded-md border text-[13px] sm:text-sm font-semibold transition ${
                   isPracticeProject
                     ? 'border-[#cbd5e1] bg-[#f8fafc] text-[#0f172a] hover:border-[#0d9488]'
                     : 'border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1]'
@@ -1629,10 +1629,10 @@ export default function App() {
               </button>
 
               {showProjectMenu && (
-                <div className="fixed left-3 right-3 top-[54px] max-w-sm mx-auto sm:mx-0 sm:max-w-none sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-1.5 sm:w-80 rounded-md border border-[#cbd5e1] bg-white shadow-xl z-40 overflow-hidden">
+                <div className="fixed left-2 right-2 top-[48px] max-w-md mx-auto sm:mx-0 sm:max-w-none sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-1 sm:w-80 rounded-md border border-[#cbd5e1] bg-white shadow-xl z-40 overflow-hidden">
                   {/* Top Bar: Your Projects + Start New Project */}
-                  <div className="px-3 py-2 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between gap-2 min-w-0">
-                    <span className="font-mono-tech text-[10px] font-bold uppercase tracking-wider text-[#475569] truncate">
+                  <div className="px-2.5 py-2 border-b border-[#e2e8f0] bg-[#f8fafc] flex items-center justify-between gap-2 min-w-0">
+                    <span className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#334155] truncate">
                       {copy.nav.yourProjects}
                     </span>
                     {!creatingProjectInMenu && (
@@ -1642,7 +1642,7 @@ export default function App() {
                           setCreatingProjectInMenu(true);
                           setNewProjectNameInMenu('');
                         }}
-                        className="inline-flex items-center gap-1 font-mono-tech text-[11px] font-bold text-[#0d9488] hover:text-[#0f766e] hover:underline whitespace-nowrap shrink-0"
+                        className="inline-flex items-center gap-1 font-mono-tech text-xs font-bold text-[#0d9488] hover:text-[#0f766e] hover:underline whitespace-nowrap shrink-0"
                       >
                         <FolderPlus className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>+ {copy.nav.startNewProject}</span>
@@ -1666,7 +1666,7 @@ export default function App() {
                         placeholder={copy.nav.newProjectPlaceholder}
                         autoFocus
                         maxLength={60}
-                        className="w-full min-h-[36px] rounded border border-[#0d9488] bg-white px-2.5 text-xs font-medium text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none"
+                        className="w-full min-h-[40px] rounded border border-[#0d9488] bg-white px-2.5 text-sm font-medium text-[#0f172a] placeholder:text-[#94a3b8] focus:outline-none"
                       />
                       <div className="flex items-center justify-end gap-1.5">
                         <button
@@ -1675,14 +1675,14 @@ export default function App() {
                             setCreatingProjectInMenu(false);
                             setNewProjectNameInMenu('');
                           }}
-                          className="min-h-[30px] px-2.5 rounded border border-[#cbd5e1] bg-white text-[11px] font-semibold text-[#475569] hover:text-[#0f172a]"
+                          className="min-h-[36px] px-3 rounded border border-[#cbd5e1] bg-white text-sm font-semibold text-[#334155] hover:text-[#0f172a]"
                         >
                           {copy.nav.cancel}
                         </button>
                         <button
                           type="submit"
                           disabled={!newProjectNameInMenu.trim() || creatingProjectBusy}
-                          className="min-h-[30px] px-3 rounded bg-[#0d9488] text-white text-[11px] font-bold hover:bg-[#0f766e] disabled:opacity-50"
+                          className="min-h-[36px] px-3.5 rounded bg-[#0d9488] text-white text-sm font-bold hover:bg-[#0f766e] disabled:opacity-50"
                         >
                           {copy.nav.createProject}
                         </button>
@@ -1692,7 +1692,7 @@ export default function App() {
 
                   {/* User Custom Projects List */}
                   {projects.length === 0 ? (
-                    <div className="px-3 py-3 text-xs text-[#64748b] space-y-2">
+                    <div className="px-2.5 py-2.5 text-sm text-[#475569] space-y-2">
                       <p>{copy.nav.noCustomPlansLine1}</p>
                       {!creatingProjectInMenu && (
                         <button
@@ -1701,15 +1701,15 @@ export default function App() {
                             setCreatingProjectInMenu(true);
                             setNewProjectNameInMenu('');
                           }}
-                          className="w-full min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded border border-dashed border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-xs font-semibold hover:bg-[#ccfbf1] transition"
+                          className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded border border-dashed border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-sm font-semibold hover:bg-[#ccfbf1] transition"
                         >
-                          <FolderPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                          <FolderPlus className="w-4 h-4" aria-hidden="true" />
                           <span>+ {copy.nav.startNewProject}</span>
                         </button>
                       )}
                     </div>
                   ) : (
-                    <ul className="max-h-56 overflow-y-auto divide-y divide-[#f1f5f9]">
+                    <ul className="max-h-60 overflow-y-auto divide-y divide-[#f1f5f9]">
                       {projects.map((proj) => {
                         const selected = activeProjectId === proj.id;
                         const count = projectPlanCounts[proj.id] ?? 0;
@@ -1727,15 +1727,15 @@ export default function App() {
                             >
                               <FolderOpen
                                 className={`w-4 h-4 shrink-0 ${
-                                  selected ? 'text-[#0d9488]' : 'text-[#64748b]'
+                                  selected ? 'text-[#0d9488]' : 'text-[#475569]'
                                 }`}
                                 aria-hidden="true"
                               />
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs font-bold text-[#0f172a] truncate">
+                                <p className="text-sm font-bold text-[#0f172a] truncate leading-snug">
                                   {proj.name}
                                 </p>
-                                <p className="font-mono-tech text-[10px] text-[#64748b]">
+                                <p className="font-mono-tech text-xs text-[#475569]">
                                   {count}{' '}
                                   {count === 1
                                     ? copy.nav.sheetUnitSingular
@@ -1744,7 +1744,7 @@ export default function App() {
                               </div>
                               {selected && (
                                 <Check
-                                  className="w-3.5 h-3.5 text-[#0d9488] shrink-0"
+                                  className="w-4 h-4 text-[#0d9488] shrink-0"
                                   aria-hidden="true"
                                 />
                               )}
@@ -1757,9 +1757,9 @@ export default function App() {
                               }}
                               aria-label={`${copy.nav.deleteProject}: ${proj.name}`}
                               title={copy.nav.deleteProject}
-                              className="min-h-[32px] min-w-[32px] flex items-center justify-center rounded text-[#94a3b8] hover:bg-[#fef2f2] hover:text-[#dc2626] transition shrink-0"
+                              className="min-h-[38px] min-w-[38px] flex items-center justify-center rounded text-[#64748b] hover:bg-[#fef2f2] hover:text-[#dc2626] transition shrink-0"
                             >
-                              <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              <Trash2 className="w-4 h-4" aria-hidden="true" />
                             </button>
                           </li>
                         );
@@ -1768,7 +1768,7 @@ export default function App() {
                   )}
 
                   {/* Pinned Built-In Practice Project + Manage Projects & Plans Footer */}
-                  <div className="border-t border-[#cbd5e1] bg-[#f8fafc] p-1.5 space-y-1">
+                  <div className="border-t border-[#cbd5e1] bg-[#f8fafc] p-1.5 space-y-1.5">
                     <button
                       type="button"
                       onClick={() => handleSelectProject(PRACTICE_PROJECT_ID)}
@@ -1785,17 +1785,19 @@ export default function App() {
                         aria-hidden="true"
                       />
                       <div className="min-w-0 flex-1">
-                        <p className="text-xs font-bold truncate">{copy.nav.practiceProject}</p>
+                        <p className="text-sm font-bold truncate leading-snug">
+                          {copy.nav.practiceProject}
+                        </p>
                         <p
-                          className={`text-[10px] truncate ${
-                            isPracticeProject ? 'text-[#cbd5e1]' : 'text-[#64748b]'
+                          className={`text-xs truncate ${
+                            isPracticeProject ? 'text-[#cbd5e1]' : 'text-[#475569]'
                           }`}
                         >
                           {copy.nav.practiceProjectSubtitle}
                         </p>
                       </div>
                       {isPracticeProject && (
-                        <Check className="w-3.5 h-3.5 text-[#5eead4] shrink-0" aria-hidden="true" />
+                        <Check className="w-4 h-4 text-[#5eead4] shrink-0" aria-hidden="true" />
                       )}
                     </button>
 
@@ -1806,9 +1808,9 @@ export default function App() {
                         setCreatingProjectInMenu(false);
                         setShowManageProjectsModal(true);
                       }}
-                      className="w-full min-h-[34px] flex items-center justify-center gap-1.5 rounded border border-[#cbd5e1] bg-white px-2.5 py-1.5 font-mono-tech text-[11px] font-bold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] transition"
+                      className="w-full min-h-[40px] flex items-center justify-center gap-1.5 rounded border border-[#cbd5e1] bg-white px-2.5 py-1.5 font-mono-tech text-[13px] font-bold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] transition"
                     >
-                      <FolderCog className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <FolderCog className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>
                         {interfaceLang === 'es'
                           ? 'Gestionar proyectos y planos'
@@ -1842,7 +1844,7 @@ export default function App() {
               onClick={() => setShowSettingsModal(true)}
               aria-label={copy.nav.settingsLabel}
               title={copy.nav.settingsLabel}
-              className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-xs font-medium hover:border-[#0d9488] hover:text-[#0f172a] transition shrink-0"
+              className="min-h-[36px] px-2.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#334155] text-sm font-medium hover:border-[#0d9488] hover:text-[#0f172a] transition shrink-0"
             >
               <Settings className="w-4 h-4" aria-hidden="true" />
               <span className="hidden sm:inline">{copy.nav.settingsLabel}</span>
@@ -1857,11 +1859,11 @@ export default function App() {
       {/* PART 2: ACTIVE PROJECT SHEET STRIP + MODE / MASTERY HUD           */}
       {/* ================================================================= */}
       <div className="w-full border-b border-[#e2e8f0] bg-[#f8fafc] shrink-0 z-20">
-        <div className="mx-auto max-w-7xl px-2.5 sm:px-5 py-1.5 sm:py-2 space-y-1.5">
+        <div className="mx-auto max-w-7xl px-2 sm:px-4 py-1 sm:py-1.5 space-y-1">
           {/* Active Project Sheet Strip (only sheets in the active project + Upload Plan) */}
           <nav
             aria-label="Active project sheets"
-            className="flex items-center gap-1.5 overflow-x-auto pb-0.5"
+            className="flex items-center gap-1.5 overflow-x-auto"
           >
             {isPracticeProject
               ? BLUEPRINT_LEVELS.map((lvl) => {
@@ -1874,10 +1876,10 @@ export default function App() {
                       type="button"
                       onClick={() => handleSelectBuiltInLevel(lvl.id)}
                       title={`${lvl.sheetNumber} · ${lvl.title} — ${lvl.subtitle}`}
-                      className={`min-h-[32px] px-2.5 inline-flex items-center gap-1.5 rounded border text-[11px] sm:text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                      className={`min-h-[32px] px-2.5 inline-flex items-center gap-1.5 rounded border text-[13px] sm:text-sm font-medium transition whitespace-nowrap shrink-0 ${
                         active
                           ? 'border-[#0f172a] bg-[#0f172a] text-white font-semibold'
-                          : 'border-[#cbd5e1] bg-white text-[#475569] hover:text-[#0f172a] hover:border-[#94a3b8]'
+                          : 'border-[#cbd5e1] bg-white text-[#334155] hover:text-[#0f172a] hover:border-[#94a3b8]'
                       }`}
                     >
                       <span>
@@ -1898,16 +1900,16 @@ export default function App() {
                       className={`min-h-[32px] inline-flex items-center rounded border transition shrink-0 ${
                         active
                           ? 'border-[#0f172a] bg-[#0f172a] text-white'
-                          : 'border-[#cbd5e1] bg-white text-[#475569] hover:border-[#94a3b8]'
+                          : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#94a3b8]'
                       }`}
                     >
                       <button
                         type="button"
                         onClick={() => handleSelectCustomPlan(plan)}
                         title={`${plan.sheetCode} · ${plan.title}`}
-                        className="min-h-[30px] pl-2.5 pr-2 inline-flex items-center gap-1.5 text-[11px] sm:text-xs font-medium whitespace-nowrap"
+                        className="min-h-[30px] pl-2.5 pr-2 inline-flex items-center gap-1.5 text-[13px] sm:text-sm font-medium whitespace-nowrap"
                       >
-                        <span className="max-w-[155px] sm:max-w-[200px] truncate">
+                        <span className="max-w-[165px] sm:max-w-[220px] truncate">
                           <span className="font-mono-tech mr-1 opacity-85">{plan.sheetCode}</span>
                           {plan.title}
                         </span>
@@ -1927,7 +1929,7 @@ export default function App() {
                             : 'border-[#e2e8f0] text-[#94a3b8] hover:text-[#dc2626]'
                         }`}
                       >
-                        <Trash2 className="w-3 h-3" aria-hidden="true" />
+                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                       </button>
                     </div>
                   );
@@ -1937,7 +1939,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowUploadModal(true)}
-              className="min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-[11px] sm:text-xs font-semibold hover:bg-[#ccfbf1] transition whitespace-nowrap shrink-0"
+              className="min-h-[32px] px-2.5 inline-flex items-center gap-1 rounded border border-[#0d9488] bg-[#f0fdfa] text-[#0f766e] text-[13px] sm:text-sm font-semibold hover:bg-[#ccfbf1] transition whitespace-nowrap shrink-0"
             >
               <Plus className="w-3.5 h-3.5 stroke-[2.5]" aria-hidden="true" />
               <span>{copy.nav.uploadPlan}</span>
@@ -1946,7 +1948,7 @@ export default function App() {
 
           {/* Mode Selector + Live Mastery HUD (hidden when viewing an empty custom project) */}
           {!isEmptyCustomProject && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
               {/* Mode Selector */}
               <div
                 role="tablist"
@@ -1962,10 +1964,10 @@ export default function App() {
                       type="button"
                       aria-selected={active}
                       onClick={() => handleSelectMode(m.id)}
-                      className={`min-h-[30px] px-2.5 sm:px-3 rounded text-xs font-medium transition whitespace-nowrap shrink-0 ${
+                      className={`min-h-[30px] px-2.5 sm:px-3 rounded text-[13px] sm:text-sm font-medium transition whitespace-nowrap shrink-0 ${
                         active
                           ? 'bg-[#0d9488] text-white font-semibold'
-                          : 'text-[#475569] hover:text-[#0f172a]'
+                          : 'text-[#334155] hover:text-[#0f172a]'
                       }`}
                     >
                       {m.label}
@@ -1975,10 +1977,10 @@ export default function App() {
               </div>
 
               {/* Clean Unboxed CAD Tabular HUD: Live Progress & Live Accuracy % */}
-              <div className="flex items-center justify-end gap-2 sm:gap-3 font-mono-tech text-xs text-[#334155] tabular-nums">
+              <div className="flex items-center justify-end gap-1.5 sm:gap-2.5 font-mono-tech text-[13px] sm:text-sm text-[#334155] tabular-nums">
                 {mode === 'estudio' ? (
-                  <div className="flex items-center gap-2 text-[#475569] min-w-0">
-                    <span className="font-bold text-[#0f172a] truncate max-w-[140px] sm:max-w-xs">
+                  <div className="flex items-center gap-1.5 text-[#334155] min-w-0">
+                    <span className="font-bold text-[#0f172a] truncate max-w-[145px] sm:max-w-xs">
                       {activeSheetNumber} · {activeSheetTitle}
                     </span>
                     <span aria-hidden="true">·</span>
@@ -1995,7 +1997,7 @@ export default function App() {
                             ? 'Recortar plano guardado'
                             : 'Re-crop saved plan'
                         }
-                        className="min-h-[28px] px-2 inline-flex items-center gap-1 rounded border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] text-[11px] font-bold hover:bg-[#ccfbf1] active:scale-[0.97] transition whitespace-nowrap shrink-0"
+                        className="min-h-[30px] px-2 inline-flex items-center gap-1 rounded border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] text-xs font-bold hover:bg-[#ccfbf1] active:scale-[0.97] transition whitespace-nowrap shrink-0"
                       >
                         <Crop className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>{interfaceLang === 'es' ? 'Recortar' : 'Crop'}</span>
@@ -2004,9 +2006,9 @@ export default function App() {
                   </div>
                 ) : (
                   <>
-                    <div className="flex items-center gap-2 sm:gap-2.5 flex-wrap justify-end">
+                    <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap justify-end">
                       {isMissedDrill && mode === 'identificar' && (
-                        <span className="rounded border border-[#fde68a] bg-[#fffbeb] px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#b45309]">
+                        <span className="rounded border border-[#fde68a] bg-[#fffbeb] px-1.5 py-0.5 text-xs font-bold uppercase tracking-wider text-[#b45309]">
                           {copy.hud.missedDrillBadge}
                         </span>
                       )}
@@ -2052,13 +2054,13 @@ export default function App() {
                         }
                         className="inline-flex items-baseline gap-1 whitespace-nowrap"
                       >
-                        <span className="text-[10px] text-[#64748b] uppercase tracking-wider">
+                        <span className="text-xs text-[#475569] uppercase tracking-wider">
                           {copy.hud.accuracyLabel}
                         </span>
                         <strong
                           className={
                             liveEvaluatedCount === 0
-                              ? 'text-[#64748b]'
+                              ? 'text-[#475569]'
                               : liveAccuracyPct >= 100
                                 ? 'text-[#16a34a]'
                                 : liveAccuracyPct >= 70
@@ -2094,7 +2096,7 @@ export default function App() {
       {/* INTERACTIVE CAD CANVAS (EMPTY PROJECT / CUSTOM PLAN / BUILT-IN)   */}
       {/* ================================================================= */}
       {isEmptyCustomProject ? (
-        <main className="flex-1 min-h-0 cad-paper-bg overflow-y-auto flex items-center justify-center p-4 sm:p-8">
+        <main className="flex-1 min-h-0 cad-paper-bg overflow-y-auto flex items-center justify-center p-2.5 sm:p-6">
           <input
             ref={emptyPhotoInputRef}
             type="file"
@@ -2110,50 +2112,54 @@ export default function App() {
             className="hidden"
           />
 
-          <div className="w-full max-w-lg rounded-lg border border-[#cbd5e1] bg-white p-5 sm:p-7 shadow-sm space-y-5">
-            <div className="space-y-1.5 text-center">
-              <div className="inline-flex items-center gap-1.5 rounded border border-[#99f6e4] bg-[#f0fdfa] px-2.5 py-1 font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#0f766e]">
+          <div className="w-full max-w-lg rounded-lg border border-[#cbd5e1] bg-white p-3.5 sm:p-5 shadow-sm space-y-3.5">
+            <div className="space-y-1 text-center">
+              <div className="inline-flex items-center gap-1.5 rounded border border-[#99f6e4] bg-[#f0fdfa] px-2.5 py-1 font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f766e]">
                 <FolderOpen className="w-3.5 h-3.5" aria-hidden="true" />
                 <span className="truncate max-w-[240px]">{activeProjectName}</span>
               </div>
-              <h1 className="font-mono-tech text-base sm:text-lg font-bold text-[#0f172a] pt-1">
+              <h1 className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] pt-1 leading-snug">
                 {copy.nav.emptyProjectTitle(activeProjectName)}
               </h1>
-              <p className="text-xs sm:text-sm text-[#475569] leading-relaxed">
+              <p className="text-sm sm:text-base text-[#334155] leading-snug">
                 {copy.nav.emptyProjectSubtitle}
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               <button
                 type="button"
                 onClick={() => emptyPhotoInputRef.current?.click()}
-                className="flex flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-[#0d9488] bg-[#f0fdfa] p-4 text-center hover:bg-[#ccfbf1] active:scale-[0.99] transition"
+                className="flex flex-col items-center justify-center gap-1.5 rounded-md border-2 border-dashed border-[#0d9488] bg-[#f0fdfa] p-3 text-center hover:bg-[#ccfbf1] active:scale-[0.99] transition"
               >
                 <span className="w-10 h-10 rounded-md bg-white border border-[#99f6e4] flex items-center justify-center text-[#0f766e]">
                   <ImageIcon className="w-5 h-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="text-xs sm:text-sm font-bold text-[#0f172a]">
+                  <p className="text-sm sm:text-base font-bold text-[#0f172a]">
                     {copy.nav.fromPhotos}
                   </p>
-                  <p className="text-[11px] text-[#475569] mt-0.5">{copy.nav.fromPhotosSub}</p>
+                  <p className="text-xs sm:text-sm text-[#334155] mt-0.5 leading-snug">
+                    {copy.nav.fromPhotosSub}
+                  </p>
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => emptyPdfInputRef.current?.click()}
-                className="flex flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-[#94a3b8] bg-[#f8fafc] p-4 text-center hover:border-[#0f172a] hover:bg-white active:scale-[0.99] transition"
+                className="flex flex-col items-center justify-center gap-1.5 rounded-md border-2 border-dashed border-[#94a3b8] bg-[#f8fafc] p-3 text-center hover:border-[#0f172a] hover:bg-white active:scale-[0.99] transition"
               >
                 <span className="w-10 h-10 rounded-md bg-white border border-[#cbd5e1] flex items-center justify-center text-[#334155]">
                   <FileText className="w-5 h-5" aria-hidden="true" />
                 </span>
                 <div>
-                  <p className="text-xs sm:text-sm font-bold text-[#0f172a]">
+                  <p className="text-sm sm:text-base font-bold text-[#0f172a]">
                     {copy.nav.fromPdf}
                   </p>
-                  <p className="text-[11px] text-[#475569] mt-0.5">{copy.nav.fromPdfSub}</p>
+                  <p className="text-xs sm:text-sm text-[#334155] mt-0.5 leading-snug">
+                    {copy.nav.fromPdfSub}
+                  </p>
                 </div>
               </button>
             </div>
@@ -2161,7 +2167,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => setShowUploadModal(true)}
-              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] px-4 text-sm font-bold text-white hover:bg-[#0f766e] active:scale-[0.99] transition"
+              className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] px-4 text-base font-bold text-white hover:bg-[#0f766e] active:scale-[0.99] transition"
             >
               <Plus className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
               <span>{copy.nav.uploadPlan}</span>
@@ -2249,31 +2255,31 @@ export default function App() {
       {isEmptyCustomProject ? null : mode === 'estudio' ? (
         <section
           aria-label="Study preview bar"
-          className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-3 py-2.5 sm:px-6 sm:py-3 shrink-0"
+          className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-3 py-2 sm:px-5 sm:py-2.5 shrink-0"
         >
-          <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+          <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-3">
             {aimedItem ? (
               <>
-                <div className="flex items-start sm:items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+                <div className="flex items-start sm:items-center gap-2 min-w-0 flex-1">
                   {isBilingual || isPlanReading ? (
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
                         onClick={() => speakEnglish(aimedItem.english)}
                         aria-label={`Listen EN: ${aimedItem.english}`}
-                        className="min-h-[42px] px-2.5 inline-flex items-center justify-center gap-1 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
+                        className="min-h-[40px] px-2.5 inline-flex items-center justify-center gap-1 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
                       >
                         <Volume2 className="w-4 h-4" aria-hidden="true" />
-                        <span className="font-mono-tech text-[11px] font-bold">EN</span>
+                        <span className="font-mono-tech text-xs font-bold">EN</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => speakSpanish(aimedItem.variants[region].spoken, region)}
                         aria-label={`Listen ES: ${formatCallout(aimedItem, region)}`}
-                        className="min-h-[42px] px-2.5 inline-flex items-center justify-center gap-1 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
+                        className="min-h-[40px] px-2.5 inline-flex items-center justify-center gap-1 rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
                       >
                         <Volume2 className="w-4 h-4" aria-hidden="true" />
-                        <span className="font-mono-tech text-[11px] font-bold">ES</span>
+                        <span className="font-mono-tech text-xs font-bold">ES</span>
                       </button>
                     </div>
                   ) : (
@@ -2281,23 +2287,23 @@ export default function App() {
                       type="button"
                       onClick={() => speakTargetManual(aimedItem)}
                       aria-label={`${copy.prompt.listen} ${getTargetTerm(aimedItem, direction, region)}`}
-                      className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                      className="min-h-[42px] min-w-[42px] flex items-center justify-center rounded-md bg-[#f0fdfa] border border-[#99f6e4] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
                     >
                       <Volume2 className="w-5 h-5" aria-hidden="true" />
                     </button>
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2 flex-wrap">
-                      <p className="font-mono-tech text-sm sm:text-lg font-bold text-[#0f172a] whitespace-normal break-words leading-snug">
+                      <p className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] whitespace-normal break-words leading-snug">
                         {getTargetTerm(aimedItem, direction, region)}
                       </p>
                       {!isBilingual && !isPlanReading && (
-                        <span className="hidden md:inline text-xs font-medium text-[#0d9488] whitespace-normal break-words leading-snug">
+                        <span className="hidden md:inline text-sm font-medium text-[#0d9488] whitespace-normal break-words leading-snug">
                           {getReferenceTerm(aimedItem, direction, region)}
                         </span>
                       )}
                     </div>
-                    <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[11px] sm:text-xs text-[#64748b] whitespace-normal break-words leading-snug">
+                    <div className="mt-0.5 flex items-center gap-1.5 flex-wrap text-[13px] sm:text-sm text-[#475569] whitespace-normal break-words leading-snug">
                       <span>
                         {isCustomActive ? copy.prompt.labelWord : copy.prompt.pointWord}{' '}
                         {aimedItem.code} ({studyIndex + 1}/{activeItems.length})
@@ -2322,10 +2328,10 @@ export default function App() {
                                   ? 'Cambiar variante: Obra ↔ Formal'
                                   : 'Cycle variant: Obra ↔ Formal'
                             }
-                            className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 font-mono-tech text-[10px] sm:text-[11px] font-semibold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2.5 py-0.5 font-mono-tech text-[13px] font-semibold text-[#0f172a] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
                           >
                             <span>{REGION_META[region].shortLabel}</span>
-                            <RefreshCw className="w-2.5 h-2.5 text-[#0d9488] shrink-0" aria-hidden="true" />
+                            <RefreshCw className="w-3 h-3 text-[#0d9488] shrink-0" aria-hidden="true" />
                           </button>
                         </>
                       )}
@@ -2338,7 +2344,7 @@ export default function App() {
                     type="button"
                     onClick={() => stepStudy(-1, false)}
                     aria-label={copy.prompt.prev}
-                    className="hidden md:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] transition"
+                    className="hidden md:flex min-h-[42px] min-w-[42px] items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] transition"
                   >
                     <ChevronLeft className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -2346,7 +2352,7 @@ export default function App() {
                     type="button"
                     onClick={() => stepStudy(1, false)}
                     aria-label={copy.prompt.next}
-                    className="hidden md:flex min-h-[44px] min-w-[44px] items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] transition"
+                    className="hidden md:flex min-h-[42px] min-w-[42px] items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0f172a] hover:text-[#0f172a] transition"
                   >
                     <ChevronRight className="w-4 h-4" aria-hidden="true" />
                   </button>
@@ -2354,7 +2360,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setDefinitionItemId(aimedItem.id)}
-                    className="min-h-[44px] px-3 sm:px-3.5 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+                    className="min-h-[42px] px-3 py-2 inline-flex items-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-sm sm:text-base font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.98] transition whitespace-nowrap shrink-0"
                   >
                     <BookText className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
                     <span>{copy.prompt.definition}</span>
@@ -2363,7 +2369,7 @@ export default function App() {
                   <button
                     type="button"
                     onClick={() => setFlashcardItemId(aimedItem.id)}
-                    className="min-h-[44px] px-3 sm:px-4 inline-flex items-center gap-1.5 rounded-md bg-[#0f172a] text-white text-xs sm:text-sm font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+                    className="min-h-[42px] px-3 py-2 inline-flex items-center gap-1.5 rounded-md bg-[#0f172a] text-white text-sm sm:text-base font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap shrink-0"
                   >
                     <BookOpen className="w-4 h-4" aria-hidden="true" />
                     <span>{copy.prompt.viewCard}</span>
@@ -2371,15 +2377,15 @@ export default function App() {
                 </div>
               </>
             ) : (
-              <div className="w-full flex items-center justify-between gap-3">
-                <p className="text-xs sm:text-sm text-[#475569]">
+              <div className="w-full flex items-center justify-between gap-2.5">
+                <p className="text-sm sm:text-base text-[#334155] leading-snug">
                   {copy.prompt.studyEmptyHint(isCustomActive)}
                 </p>
                 {activeItems.length > 0 && (
                   <button
                     type="button"
                     onClick={() => stepStudy(1, true)}
-                    className="min-h-[44px] px-4 rounded-md bg-[#0f172a] text-white text-xs sm:text-sm font-semibold hover:bg-[#1e293b] transition whitespace-nowrap shrink-0"
+                    className="min-h-[42px] px-3.5 py-2 rounded-md bg-[#0f172a] text-white text-sm sm:text-base font-semibold hover:bg-[#1e293b] transition whitespace-nowrap shrink-0"
                   >
                     {copy.prompt.openCard01}
                   </button>
@@ -2389,18 +2395,18 @@ export default function App() {
           </div>
         </section>
       ) : mode === 'rapido' && !rapidoRunning && !roundEnded && !isCustomActive ? (
-        <section className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-4 py-3.5 sm:px-6 shrink-0">
-          <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <section className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-3 py-2.5 sm:px-5 shrink-0">
+          <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div>
-              <p className="font-mono-tech text-sm sm:text-base font-bold text-[#0f172a]">
+              <p className="font-mono-tech text-base sm:text-lg font-bold text-[#0f172a]">
                 {copy.prompt.timedTitle}
               </p>
-              <p className="mt-0.5 text-xs text-[#475569]">{copy.prompt.timedSubtitle}</p>
+              <p className="mt-0.5 text-sm text-[#334155] leading-snug">{copy.prompt.timedSubtitle}</p>
             </div>
             <button
               type="button"
               onClick={handleStartRapido}
-              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0f766e] active:scale-[0.98] transition whitespace-nowrap shrink-0"
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] px-4 py-2 text-base font-semibold text-white hover:bg-[#0f766e] active:scale-[0.98] transition whitespace-nowrap shrink-0"
             >
               <Play className="w-4 h-4 fill-current" aria-hidden="true" />
               <span>{copy.prompt.startSprint}</span>
@@ -2410,15 +2416,15 @@ export default function App() {
       ) : (
         <section
           aria-live="polite"
-          className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-3 py-2.5 sm:px-6 sm:py-3 shrink-0"
+          className="w-full border-t border-[#cbd5e1] bg-[#f8fafc] px-3 py-2 sm:px-5 sm:py-2.5 shrink-0"
         >
-          <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-2 sm:gap-4">
+          <div className="mx-auto max-w-6xl flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-3">
             <div className="min-w-0 flex-1">
               {isPlanReading ? (
                 <>
                   {/* Plan Reading / Onboarding Header + Inline Interface Language Switch */}
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-[#64748b]">
-                    <span className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#0f766e]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-[#334155]">
+                    <span className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f766e]">
                       {copy.prompt.planReadingLabel}
                     </span>
 
@@ -2430,10 +2436,10 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleChangeInterfaceLang('es')}
-                        className={`min-h-[24px] px-1.5 rounded text-[10px] font-mono-tech font-bold transition ${
+                        className={`min-h-[26px] px-2 rounded text-xs font-mono-tech font-bold transition ${
                           interfaceLang === 'es'
                             ? 'bg-[#0d9488] text-white'
-                            : 'text-[#64748b] hover:text-[#0f172a]'
+                            : 'text-[#475569] hover:text-[#0f172a]'
                         }`}
                       >
                         ES
@@ -2441,10 +2447,10 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleChangeInterfaceLang('en')}
-                        className={`min-h-[24px] px-1.5 rounded text-[10px] font-mono-tech font-bold transition ${
+                        className={`min-h-[26px] px-2 rounded text-xs font-mono-tech font-bold transition ${
                           interfaceLang === 'en'
                             ? 'bg-[#0f172a] text-white'
-                            : 'text-[#64748b] hover:text-[#0f172a]'
+                            : 'text-[#475569] hover:text-[#0f172a]'
                         }`}
                       >
                         EN
@@ -2452,7 +2458,7 @@ export default function App() {
                     </div>
 
                     {isPrioritizedReview && (
-                      <span className="font-mono-tech text-[11px] text-[#d97706] font-bold">
+                      <span className="font-mono-tech text-xs text-[#d97706] font-bold">
                         · {copy.prompt.reviewBadge}
                       </span>
                     )}
@@ -2461,11 +2467,11 @@ export default function App() {
                   {/* Plan Reading Prompt: Plain-Language Function + Decoded Spec (never names raw part) */}
                   {activeTarget && (
                     <div className="mt-1 space-y-0.5">
-                      <p className="text-sm sm:text-base font-semibold text-[#0f172a] whitespace-normal break-words leading-snug">
+                      <p className="text-base sm:text-lg font-semibold text-[#0f172a] whitespace-normal break-words leading-snug">
                         {getDefinition(activeTarget, interfaceLang)}
                       </p>
                       {getSpecDecoded(activeTarget, interfaceLang) && (
-                        <p className="text-xs text-[#0f766e] whitespace-normal break-words leading-snug">
+                        <p className="text-sm text-[#0f766e] whitespace-normal break-words leading-snug">
                           <span className="font-mono-tech font-bold uppercase tracking-wider mr-1">
                             {interfaceLang === 'es' ? 'Nota:' : 'Spec:'}
                           </span>
@@ -2478,8 +2484,8 @@ export default function App() {
               ) : isBilingual ? (
                 <>
                   {/* Bilingual Apprentice Meta + Quick Learn / By Function & Clue Lang Toggles */}
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-[#64748b]">
-                    <span className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#0f766e]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[13px] text-[#334155]">
+                    <span className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0f766e]">
                       {isBilingualFunctionTest ? 'Find by function' : 'Bilingual Apprentice'}
                     </span>
 
@@ -2492,7 +2498,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleChangeBilingualQuizStyle('learn')}
-                        className={`min-h-[24px] px-2 rounded text-[11px] font-mono-tech font-bold transition whitespace-nowrap ${
+                        className={`min-h-[26px] px-2 rounded text-xs font-mono-tech font-bold transition whitespace-nowrap ${
                           !isBilingualFunctionTest
                             ? 'bg-[#0d9488] text-white'
                             : 'text-[#475569] hover:text-[#0f172a]'
@@ -2503,7 +2509,7 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleChangeBilingualQuizStyle('function-test')}
-                        className={`min-h-[24px] px-2 rounded text-[11px] font-mono-tech font-bold transition whitespace-nowrap ${
+                        className={`min-h-[26px] px-2 rounded text-xs font-mono-tech font-bold transition whitespace-nowrap ${
                           isBilingualFunctionTest
                             ? 'bg-[#0f172a] text-white'
                             : 'text-[#475569] hover:text-[#0f172a]'
@@ -2522,10 +2528,10 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleChangeDefinitionLang('en')}
-                        className={`min-h-[24px] px-1.5 rounded text-[10px] font-mono-tech font-bold transition ${
+                        className={`min-h-[26px] px-2 rounded text-xs font-mono-tech font-bold transition ${
                           definitionLang === 'en'
                             ? 'bg-[#0f172a] text-white'
-                            : 'text-[#64748b] hover:text-[#0f172a]'
+                            : 'text-[#475569] hover:text-[#0f172a]'
                         }`}
                       >
                         EN
@@ -2533,10 +2539,10 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => handleChangeDefinitionLang('es')}
-                        className={`min-h-[24px] px-1.5 rounded text-[10px] font-mono-tech font-bold transition ${
+                        className={`min-h-[26px] px-2 rounded text-xs font-mono-tech font-bold transition ${
                           definitionLang === 'es'
                             ? 'bg-[#0d9488] text-white'
-                            : 'text-[#64748b] hover:text-[#0f172a]'
+                            : 'text-[#475569] hover:text-[#0f172a]'
                         }`}
                       >
                         ES
@@ -2561,14 +2567,14 @@ export default function App() {
                             ? 'Cambiar variante: Obra ↔ Formal'
                             : 'Cycle variant: Obra ↔ Formal'
                       }
-                      className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 font-mono-tech text-[10px] sm:text-[11px] font-semibold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
+                      className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2.5 py-0.5 font-mono-tech text-[13px] font-semibold text-[#0f172a] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
                     >
                       <span>{REGION_META[region].shortLabel}</span>
-                      <RefreshCw className="w-2.5 h-2.5 text-[#0d9488] shrink-0" aria-hidden="true" />
+                      <RefreshCw className="w-3 h-3 text-[#0d9488] shrink-0" aria-hidden="true" />
                     </button>
 
                     {isPrioritizedReview && (
-                      <span className="font-mono-tech text-[11px] text-[#d97706] font-bold">
+                      <span className="font-mono-tech text-xs text-[#d97706] font-bold">
                         · {copy.prompt.reviewBadge}
                       </span>
                     )}
@@ -2577,17 +2583,17 @@ export default function App() {
                   {/* Bilingual Prompt Content: Learn (Dual EN/ES + Function Clue) vs Test (Function Clue Only) */}
                   {activeTarget && (
                     isBilingualFunctionTest ? (
-                      <p className="mt-1 text-sm sm:text-base font-semibold text-[#0f172a] whitespace-normal break-words leading-snug">
+                      <p className="mt-1 text-base sm:text-lg font-semibold text-[#0f172a] whitespace-normal break-words leading-snug">
                         {getDefinition(activeTarget, definitionLang)}
                       </p>
                     ) : (
                       <div className="mt-0.5 space-y-0.5">
-                        <p className="font-mono-tech text-sm sm:text-xl font-bold text-[#0f172a] tracking-tight whitespace-normal break-words leading-snug">
+                        <p className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] tracking-tight whitespace-normal break-words leading-snug">
                           <span>{activeTarget.english}</span>
                           <span className="text-[#0d9488] mx-1.5">/</span>
                           <span>{formatCallout(activeTarget, region)}</span>
                         </p>
-                        <p className="text-xs sm:text-[13px] text-[#334155] whitespace-normal break-words leading-snug">
+                        <p className="text-sm sm:text-base text-[#334155] whitespace-normal break-words leading-snug">
                           {getDefinition(activeTarget, definitionLang)}
                         </p>
                       </div>
@@ -2596,11 +2602,11 @@ export default function App() {
                 </>
               ) : (
                 <>
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-[#64748b]">
+                  <div className="flex flex-wrap items-center gap-1.5 text-[13px] sm:text-sm text-[#475569]">
                     <span>{isCustomActive ? copy.prompt.findCustom : copy.prompt.findOnPlan}</span>
                     <span aria-hidden="true">·</span>
                     {direction === 'es-en' ? (
-                      <span className="font-medium text-[#334155]">EN (US)</span>
+                      <span className="font-semibold text-[#0f172a]">EN (US)</span>
                     ) : (
                       <button
                         type="button"
@@ -2619,7 +2625,7 @@ export default function App() {
                               ? 'Cambiar variante: Obra ↔ Formal'
                               : 'Cycle variant: Obra ↔ Formal'
                         }
-                        className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2 py-0.5 font-mono-tech text-[11px] font-semibold text-[#334155] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
+                        className="inline-flex items-center gap-1 rounded-full border border-[#cbd5e1] bg-white px-2.5 py-0.5 font-mono-tech text-[13px] font-semibold text-[#0f172a] hover:border-[#0d9488] hover:bg-[#f0fdfa] hover:text-[#0f766e] active:scale-[0.96] active:bg-[#ccfbf1] transition whitespace-nowrap"
                       >
                         <span>{REGION_META[region].shortLabel}</span>
                         <RefreshCw className="w-3 h-3 text-[#0d9488] shrink-0" aria-hidden="true" />
@@ -2637,7 +2643,7 @@ export default function App() {
 
                   {/* Target Construction Term (Spanish in EN->ES, English in ES->EN) */}
                   {activeTarget && (
-                    <p className="mt-0.5 font-mono-tech text-base sm:text-2xl font-bold text-[#0f172a] tracking-tight whitespace-normal break-words leading-snug">
+                    <p className="mt-0.5 font-mono-tech text-lg sm:text-2xl font-bold text-[#0f172a] tracking-tight whitespace-normal break-words leading-snug">
                       {getTargetTerm(activeTarget, direction, region)}
                     </p>
                   )}
@@ -2646,7 +2652,7 @@ export default function App() {
 
               {/* Contextual Line: Teal aiming hint OR Green correct / Red wrong status */}
               {aimedItem ? (
-                <p className="mt-0.5 text-xs font-semibold text-[#0d9488] whitespace-normal break-words leading-snug">
+                <p className="mt-0.5 text-sm font-semibold text-[#0d9488] whitespace-normal break-words leading-snug">
                   {copy.prompt.aimingLine(
                     isCustomActive ? copy.prompt.labelWord : copy.prompt.pointWord,
                     aimedItem.code
@@ -2655,14 +2661,14 @@ export default function App() {
               ) : bannerStatus ? (
                 <div className="mt-0.5 flex flex-wrap items-start gap-x-2 gap-y-0.5 min-w-0">
                   <p
-                    className={`flex items-start gap-1.5 text-xs font-semibold whitespace-normal break-words leading-snug ${
+                    className={`flex items-start gap-1.5 text-sm font-semibold whitespace-normal break-words leading-snug ${
                       bannerStatus.kind === 'correct' ? 'text-[#16a34a]' : 'text-[#dc2626]'
                     }`}
                   >
                     {bannerStatus.kind === 'correct' ? (
-                      <Check className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                      <Check className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
                     ) : (
-                      <X className="w-3.5 h-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+                      <X className="w-4 h-4 mt-0.5 shrink-0" aria-hidden="true" />
                     )}
                     <span className="whitespace-normal break-words leading-snug">
                       {bannerStatus.text}
@@ -2672,9 +2678,9 @@ export default function App() {
                     <button
                       type="button"
                       onClick={() => setFlashcardItemId(lastAnsweredItem.id)}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0d9488] underline decoration-[#0d9488]/50 underline-offset-2 hover:text-[#0f766e] whitespace-nowrap shrink-0 py-0.5 px-1"
+                      className="inline-flex items-center gap-1 text-sm font-semibold text-[#0d9488] underline decoration-[#0d9488]/50 underline-offset-2 hover:text-[#0f766e] whitespace-nowrap shrink-0 py-0.5 px-1"
                     >
-                      <BookOpen className="w-3.5 h-3.5" aria-hidden="true" />
+                      <BookOpen className="w-4 h-4" aria-hidden="true" />
                       <span>
                         {isPlanReading ? copy.prompt.seeWhyItMatters : copy.prompt.viewCard}
                       </span>
@@ -2682,7 +2688,7 @@ export default function App() {
                   )}
                 </div>
               ) : (
-                <p className="mt-0.5 text-xs text-[#64748b] whitespace-normal break-words leading-snug">
+                <p className="mt-0.5 text-[13px] sm:text-sm text-[#475569] whitespace-normal break-words leading-snug">
                   {copy.prompt.idleHint(isCustomActive)}
                 </p>
               )}
@@ -2694,7 +2700,7 @@ export default function App() {
                 <button
                   type="button"
                   onClick={() => handleConfirmItem(aimedItem)}
-                  className="min-h-[44px] sm:min-h-[46px] px-3 sm:px-5 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0d9488] text-white text-xs sm:text-sm font-bold hover:bg-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0 shadow-sm"
+                  className="min-h-[42px] px-3 sm:px-4 py-2 inline-flex items-center justify-center gap-1.5 rounded-md bg-[#0d9488] text-white text-sm sm:text-base font-bold hover:bg-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0 shadow-sm"
                 >
                   <Check className="w-4 h-4 stroke-[2.5]" aria-hidden="true" />
                   <span>{copy.prompt.confirm}</span>
@@ -2710,7 +2716,7 @@ export default function App() {
                       ? copy.prompt.definition
                       : `${copy.prompt.definition}: ${getTargetTerm(activeTarget, direction, region)}`
                   }
-                  className="min-h-[44px] sm:min-h-[46px] px-2.5 sm:px-3.5 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-xs font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0"
+                  className="min-h-[42px] px-3 py-2 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#cbd5e1] bg-white text-[#0f172a] text-sm sm:text-base font-semibold hover:border-[#0d9488] hover:text-[#0f766e] active:scale-[0.97] transition whitespace-nowrap shrink-0"
                 >
                   <BookText className="w-4 h-4 text-[#0d9488]" aria-hidden="true" />
                   <span>{copy.prompt.definition}</span>
@@ -2730,10 +2736,10 @@ export default function App() {
                       }
                     }}
                     aria-label={copy.prompt.listen}
-                    className="min-h-[46px] min-w-[46px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                    className="min-h-[42px] min-w-[42px] px-2.5 sm:px-3 py-2 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
                   >
                     <Volume2 className="w-5 h-5" aria-hidden="true" />
-                    <span className="hidden lg:inline text-xs font-semibold whitespace-nowrap">
+                    <span className="hidden lg:inline text-sm font-semibold whitespace-nowrap">
                       {copy.prompt.listen}
                     </span>
                   </button>
@@ -2751,10 +2757,10 @@ export default function App() {
                           ? 'Listen to English function clue'
                           : `Listen EN: ${activeTarget.english}`
                       }
-                      className="min-h-[44px] sm:min-h-[46px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                      className="min-h-[42px] px-2.5 sm:px-3 py-2 inline-flex items-center justify-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
                     >
                       <Volume2 className="w-4 h-4" aria-hidden="true" />
-                      <span className="font-mono-tech text-xs font-bold">EN</span>
+                      <span className="font-mono-tech text-sm font-bold">EN</span>
                     </button>
                     <button
                       type="button"
@@ -2768,10 +2774,10 @@ export default function App() {
                           ? 'Escuchar pista de función en español'
                           : `Listen ES: ${formatCallout(activeTarget, region)}`
                       }
-                      className="min-h-[44px] sm:min-h-[46px] px-2.5 sm:px-3 inline-flex items-center justify-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                      className="min-h-[42px] px-2.5 sm:px-3 py-2 inline-flex items-center justify-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
                     >
                       <Volume2 className="w-4 h-4" aria-hidden="true" />
-                      <span className="font-mono-tech text-xs font-bold">ES</span>
+                      <span className="font-mono-tech text-sm font-bold">ES</span>
                     </button>
                   </div>
                 ) : (
@@ -2779,10 +2785,10 @@ export default function App() {
                     type="button"
                     onClick={() => speakTargetManual(activeTarget)}
                     aria-label={`${copy.prompt.listen}: ${getTargetTerm(activeTarget, direction, region)}`}
-                    className="min-h-[46px] min-w-[46px] sm:px-3 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
+                    className="min-h-[42px] min-w-[42px] px-2.5 sm:px-3 py-2 inline-flex items-center justify-center gap-1.5 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition shrink-0"
                   >
                     <Volume2 className="w-5 h-5" aria-hidden="true" />
-                    <span className="hidden lg:inline text-xs font-semibold whitespace-nowrap">
+                    <span className="hidden lg:inline text-sm font-semibold whitespace-nowrap">
                       {copy.prompt.listen}
                     </span>
                   </button>

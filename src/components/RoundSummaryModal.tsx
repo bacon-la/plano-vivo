@@ -90,28 +90,28 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="round-summary-title"
     >
-      <div className="w-full max-w-md rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] p-5 sm:p-6 shadow-2xl max-h-[90dvh] flex flex-col">
+      <div className="w-[calc(100vw-1rem)] max-w-lg rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] p-3.5 sm:p-4 shadow-2xl max-h-[92dvh] flex flex-col">
         {/* Header */}
-        <div className="flex items-start justify-between gap-3">
+        <div className="flex items-start justify-between gap-2.5">
           <div className="min-w-0">
-            <p className="font-mono-tech text-xs text-[#64748b] truncate">
+            <p className="font-mono-tech text-xs sm:text-sm text-[#334155] truncate">
               {sheetNumber} · {sheetTitle}
             </p>
             <h2
               id="round-summary-title"
-              className="mt-1 text-xl font-bold text-[#0f172a] leading-tight"
+              className="mt-0.5 text-xl sm:text-2xl font-bold text-[#0f172a] leading-tight"
             >
               {headline}
             </h2>
           </div>
 
           {isNewBest && !isMissedDrill && (
-            <span className="inline-flex items-center gap-1 rounded border border-[#99f6e4] bg-[#f0fdfa] px-2 py-1 font-mono-tech text-[11px] font-bold text-[#0f766e] shrink-0">
+            <span className="inline-flex items-center gap-1 rounded border border-[#99f6e4] bg-[#f0fdfa] px-2 py-0.5 font-mono-tech text-xs font-bold text-[#0f766e] shrink-0">
               <Award className="w-3.5 h-3.5 text-[#0d9488]" aria-hidden="true" />
               <span>{copy.summary.newBest}</span>
             </span>
@@ -119,7 +119,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
         </div>
 
         {/* 5-Star Mastery Display */}
-        <div className="mt-4 rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-4 py-3.5 flex flex-col items-center text-center gap-2">
+        <div className="mt-2.5 rounded-md border border-[#e2e8f0] bg-[#f8fafc] px-3 py-2.5 flex flex-col items-center text-center gap-1.5">
           <div
             className="flex items-center gap-1.5"
             aria-label={`${earnedStars} / 5 stars`}
@@ -153,16 +153,16 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
               {clampedAccuracy}%
             </span>
             {isMastered && (
-              <span className="rounded border border-[#bbf7d0] bg-[#f0fdf4] px-2 py-0.5 font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#15803d]">
+              <span className="rounded border border-[#bbf7d0] bg-[#f0fdf4] px-2 py-0.5 font-mono-tech text-xs font-bold uppercase tracking-wider text-[#15803d]">
                 {copy.summary.mastered}
               </span>
             )}
           </div>
 
           {/* Sub-metrics row */}
-          <div className="w-full pt-2 mt-0.5 border-t border-[#e2e8f0] flex items-center justify-center gap-3 sm:gap-4 font-mono-tech text-xs text-[#475569] tabular-nums flex-wrap">
+          <div className="w-full pt-1.5 mt-0.5 border-t border-[#e2e8f0] flex items-center justify-center gap-2.5 sm:gap-3.5 font-mono-tech text-xs sm:text-sm text-[#334155] tabular-nums flex-wrap">
             <span>
-              <span className="text-[#64748b] mr-1">{copy.summary.firstTry}:</span>
+              <span className="text-[#475569] mr-1">{copy.summary.firstTry}:</span>
               <strong className="text-[#0f172a]">
                 {firstTryCount}/{totalItemsCount}
               </strong>
@@ -171,7 +171,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
               ·
             </span>
             <span>
-              <span className="text-[#64748b] mr-1">{copy.summary.bestAccuracy}:</span>
+              <span className="text-[#475569] mr-1">{copy.summary.bestAccuracy}:</span>
               <strong className="text-[#0d9488]">{bestAccuracy}%</strong>
             </span>
             {completions > 0 && (
@@ -179,7 +179,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                 <span className="text-[#cbd5e1]" aria-hidden="true">
                   ·
                 </span>
-                <span className="text-[#64748b]">{copy.summary.completionsLabel(completions)}</span>
+                <span className="text-[#475569]">{copy.summary.completionsLabel(completions)}</span>
               </>
             )}
           </div>
@@ -187,12 +187,12 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
 
         {/* Missed Callouts List (Tap any row to open full Flashcard / Onboarding modal) */}
         {missedInRound.length > 0 ? (
-          <div className="mt-4 flex-1 min-h-0 flex flex-col">
+          <div className="mt-3 flex-1 min-h-0 flex flex-col">
             <div className="flex items-baseline justify-between gap-2">
-              <p className="text-xs font-semibold text-[#dc2626]">{copy.summary.missedHeader}</p>
+              <p className="text-sm font-semibold text-[#dc2626]">{copy.summary.missedHeader}</p>
             </div>
-            <p className="text-[11px] text-[#64748b] mt-0.5">{copy.summary.missedTapHint}</p>
-            <ul className="mt-2 flex-1 min-h-0 overflow-y-auto divide-y divide-[#e2e8f0] border-y border-[#e2e8f0]">
+            <p className="text-xs sm:text-sm text-[#334155] mt-0.5">{copy.summary.missedTapHint}</p>
+            <ul className="mt-1.5 flex-1 min-h-0 overflow-y-auto divide-y divide-[#e2e8f0] border-y border-[#e2e8f0]">
               {missedInRound.map((item) => (
                 <li key={item.id} className="flex items-center gap-1.5 py-1.5">
                   <button
@@ -201,10 +201,10 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
                     className="flex-1 min-w-0 min-h-[44px] px-1.5 flex items-center justify-between gap-2 text-left rounded hover:bg-[#f8fafc] active:bg-[#f0fdfa] transition group"
                   >
                     <div className="min-w-0">
-                      <p className="font-mono-tech text-sm font-bold text-[#0f172a] group-hover:text-[#0f766e] truncate">
+                      <p className="font-mono-tech text-base font-bold text-[#0f172a] group-hover:text-[#0f766e] truncate">
                         {getTargetTerm(item, direction, region)}
                       </p>
-                      <p className="text-xs text-[#64748b] truncate">
+                      <p className="text-sm text-[#334155] truncate">
                         {direction === 'bilingual' || direction === 'plan-reading'
                           ? `Formal: ${formatCallout(item, 'formal')}`
                           : `${getReferenceTerm(item, direction, region)} · Formal: ${formatCallout(item, 'formal')}`}
@@ -229,18 +229,18 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
             </ul>
           </div>
         ) : (
-          <p className="mt-4 text-sm font-medium text-[#16a34a] text-center">
+          <p className="mt-3 text-base font-semibold text-[#16a34a] text-center">
             {copy.summary.cleanRound}
           </p>
         )}
 
         {/* Actions: Primary Teal "Next Sheet" + Secondary "Practice Missed" (if any) & "Repeat Sheet" */}
-        <div className="mt-5 space-y-2">
+        <div className="mt-3.5 space-y-2">
           <div className="flex flex-col sm:flex-row-reverse gap-2">
             <button
               type="button"
               onClick={onNextLevel}
-              className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#0f766e] active:scale-[0.98] transition whitespace-nowrap shadow-xs"
+              className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md bg-[#0d9488] px-3.5 py-2 text-sm sm:text-base font-semibold text-white hover:bg-[#0f766e] active:scale-[0.98] transition whitespace-nowrap shadow-xs"
             >
               <span>{primaryNextLabel}</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
@@ -250,7 +250,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
               <button
                 type="button"
                 onClick={onPracticeMissed}
-                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md border border-[#0d9488] bg-[#f0fdfa] px-4 py-2.5 text-sm font-semibold text-[#0f766e] hover:bg-[#ccfbf1]/60 active:scale-[0.98] transition whitespace-nowrap"
+                className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-md border border-[#0d9488] bg-[#f0fdfa] px-3.5 py-2 text-sm sm:text-base font-semibold text-[#0f766e] hover:bg-[#ccfbf1]/60 active:scale-[0.98] transition whitespace-nowrap"
               >
                 <Target className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{copy.summary.practiceMissed(missedInRound.length)}</span>
@@ -261,7 +261,7 @@ export const RoundSummaryModal: React.FC<RoundSummaryModalProps> = ({
           <button
             type="button"
             onClick={onRestart}
-            className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-4 py-2 text-sm font-medium text-[#334155] hover:bg-[#f8fafc] hover:border-[#94a3b8] hover:text-[#0f172a] active:scale-[0.98] transition whitespace-nowrap"
+            className="w-full min-h-[42px] inline-flex items-center justify-center gap-2 rounded-md border border-[#cbd5e1] bg-white px-3.5 py-2 text-sm sm:text-base font-medium text-[#334155] hover:bg-[#f8fafc] hover:border-[#94a3b8] hover:text-[#0f172a] active:scale-[0.98] transition whitespace-nowrap"
           >
             <RotateCcw className="w-4 h-4" aria-hidden="true" />
             <span>{copy.summary.repeatSheet}</span>

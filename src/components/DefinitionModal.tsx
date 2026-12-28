@@ -135,21 +135,21 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-0 sm:p-5"
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-[#0f172a]/55 backdrop-blur-[2px] p-2 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby="definition-card-title"
       onClick={handleClose}
     >
       <div
-        className="w-full sm:max-w-md max-h-[82dvh] flex flex-col rounded-t-xl sm:rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
+        className="w-[calc(100vw-1rem)] max-w-lg max-h-[88dvh] flex flex-col rounded-lg border border-[#cbd5e1] bg-white text-[#0f172a] shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-[#e2e8f0] bg-[#f8fafc] px-4 py-3 sm:px-5 shrink-0">
-          <div className="flex items-center gap-2 text-[#0f172a]">
+        <div className="flex items-center justify-between gap-2 border-b border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 sm:px-4 shrink-0">
+          <div className="flex items-center gap-2 text-[#0f172a] min-w-0">
             <BookText className="w-4 h-4 text-[#0d9488] shrink-0" aria-hidden="true" />
-            <span className="font-mono-tech text-xs font-bold">
+            <span className="font-mono-tech text-sm font-bold truncate">
               {copy.definitionModal.headerTitle} ·{' '}
               {effectiveLang === 'es'
                 ? copy.definitionModal.langEsLabel
@@ -157,7 +157,7 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 shrink-0">
             {/* Inline ES / EN Switch */}
             <div
               role="group"
@@ -170,10 +170,10 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
                   setPeekingNative(false);
                   onChangeDefinitionLang('es');
                 }}
-                className={`min-h-[30px] px-2.5 rounded text-xs font-mono-tech font-bold transition whitespace-nowrap ${
+                className={`min-h-[32px] px-2.5 rounded text-xs font-mono-tech font-bold transition whitespace-nowrap ${
                   effectiveLang === 'es'
                     ? 'bg-[#0d9488] text-white'
-                    : 'text-[#64748b] hover:text-[#0f172a]'
+                    : 'text-[#475569] hover:text-[#0f172a]'
                 }`}
               >
                 ES
@@ -184,10 +184,10 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
                   setPeekingNative(false);
                   onChangeDefinitionLang('en');
                 }}
-                className={`min-h-[30px] px-2.5 rounded text-xs font-mono-tech font-bold transition whitespace-nowrap ${
+                className={`min-h-[32px] px-2.5 rounded text-xs font-mono-tech font-bold transition whitespace-nowrap ${
                   effectiveLang === 'en'
                     ? 'bg-[#0f172a] text-white'
-                    : 'text-[#64748b] hover:text-[#0f172a]'
+                    : 'text-[#475569] hover:text-[#0f172a]'
                 }`}
               >
                 EN
@@ -198,7 +198,7 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
               type="button"
               onClick={handleClose}
               aria-label={copy.definitionModal.close}
-              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#64748b] hover:bg-[#e2e8f0] hover:text-[#0f172a] transition"
+              className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md text-[#475569] hover:bg-[#e2e8f0] hover:text-[#0f172a] transition"
             >
               <X className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -206,31 +206,31 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
         </div>
 
         {/* Scrollable Unclipped Body */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-5 space-y-4">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 sm:px-4 sm:py-3.5 space-y-3">
           {isDualMode ? (
             hideTerms ? (
               <div className="space-y-1">
-                <p className="font-mono-tech text-[11px] font-bold uppercase tracking-wider text-[#0d9488]">
+                <p className="font-mono-tech text-xs font-bold uppercase tracking-wider text-[#0d9488]">
                   {direction === 'plan-reading'
                     ? copy.prompt.planReadingLabel
                     : 'Test Mode · By Function'}
                 </p>
                 <h2
                   id="definition-card-title"
-                  className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] leading-snug"
+                  className="font-mono-tech text-xl sm:text-2xl font-bold text-[#0f172a] leading-tight"
                 >
                   {interfaceLang === 'es' ? 'Para qué sirve' : 'What it does'}
                 </h2>
               </div>
             ) : (
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex items-start justify-between gap-2.5">
                 <div className="space-y-1 min-w-0">
-                  <p className="text-xs text-[#64748b]">
+                  <p className="text-sm text-[#334155]">
                     English (US) &amp; {REGION_META[region].label}
                   </p>
                   <h2
                     id="definition-card-title"
-                    className="font-mono-tech text-lg sm:text-xl font-bold text-[#0f172a] leading-snug"
+                    className="font-mono-tech text-xl sm:text-2xl font-bold text-[#0f172a] leading-tight"
                   >
                     <span>{hotspot.english}</span>
                     <span className="text-[#0d9488] mx-1.5">/</span>
@@ -242,37 +242,37 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
                     type="button"
                     onClick={() => onSpeakEnglish(hotspot.english)}
                     aria-label={`Listen EN: ${hotspot.english}`}
-                    className="min-h-[38px] px-2.5 inline-flex items-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
+                    className="min-h-[40px] px-2.5 inline-flex items-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
                   >
-                    <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span className="font-mono-tech text-[11px] font-bold">EN</span>
+                    <Volume2 className="w-4 h-4" aria-hidden="true" />
+                    <span className="font-mono-tech text-xs font-bold">EN</span>
                   </button>
                   <button
                     type="button"
                     onClick={() => onSpeakSpanish(hotspot.variants[region].spoken, region)}
                     aria-label={`Listen ES: ${spanishCallout}`}
-                    className="min-h-[38px] px-2.5 inline-flex items-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
+                    className="min-h-[40px] px-2.5 inline-flex items-center gap-1 rounded-md border border-[#99f6e4] bg-[#f0fdfa] text-[#0f766e] hover:bg-[#ccfbf1] active:scale-[0.97] transition"
                   >
-                    <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span className="font-mono-tech text-[11px] font-bold">ES</span>
+                    <Volume2 className="w-4 h-4" aria-hidden="true" />
+                    <span className="font-mono-tech text-xs font-bold">ES</span>
                   </button>
                 </div>
               </div>
             )
           ) : (
-            <div className="flex items-start justify-between gap-3">
+            <div className="flex items-start justify-between gap-2.5">
               <div className="space-y-1">
-                <p className="text-xs text-[#64748b]">
+                <p className="text-sm text-[#334155]">
                   {isEsToEn ? 'English (US)' : REGION_META[region].label}
                 </p>
                 <h2
                   id="definition-card-title"
-                  className="font-mono-tech text-xl sm:text-2xl font-bold text-[#0f172a] leading-snug"
+                  className="font-mono-tech text-xl sm:text-2xl font-bold text-[#0f172a] leading-tight"
                 >
                   {primaryHeadline}
                 </h2>
                 {shouldShowSecondary && (
-                  <p className="text-sm font-medium text-[#0d9488] leading-snug">
+                  <p className="text-base font-medium text-[#0d9488] leading-snug">
                     {secondaryTranslation}
                   </p>
                 )}
@@ -293,9 +293,9 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
             </div>
           )}
 
-          <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-4 space-y-3">
-            <div className="flex items-start gap-2.5">
-              <p className="flex-1 text-base sm:text-[17px] text-[#1e293b] leading-relaxed">
+          <div className="rounded-md border border-[#cbd5e1] bg-[#f8fafc] p-3 space-y-2.5">
+            <div className="flex items-start gap-2">
+              <p className="flex-1 text-base sm:text-lg text-[#0f172a] leading-snug">
                 {definitionText}
               </p>
               <button
@@ -311,7 +311,7 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
                     ? copy.definitionModal.listenDefinitionEs
                     : copy.definitionModal.listenDefinitionEn
                 }
-                className="min-h-[38px] min-w-[38px] mt-0.5 flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-md border border-[#cbd5e1] bg-white text-[#0d9488] hover:border-[#0d9488] hover:bg-[#f0fdfa] active:scale-[0.96] transition shrink-0"
               >
                 <Volume2 className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -323,13 +323,13 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setPeekingNative((prev) => !prev)}
-                  className={`inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded border text-xs font-semibold transition ${
+                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3 rounded border text-sm font-semibold transition ${
                     peekingNative
                       ? 'border-[#0d9488] bg-[#f0fdfa] text-[#0f766e]'
                       : 'border-[#cbd5e1] bg-white text-[#334155] hover:border-[#0d9488] hover:text-[#0f766e]'
                   }`}
                 >
-                  <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                  <Eye className="w-4 h-4" aria-hidden="true" />
                   <span>
                     {peekingNative
                       ? copy.definitionModal.backToTarget
@@ -342,11 +342,11 @@ export const DefinitionModal: React.FC<DefinitionModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-5 py-3 flex justify-end shrink-0">
+        <div className="border-t border-[#e2e8f0] bg-[#f8fafc] px-3 py-2 sm:px-4 flex justify-end shrink-0">
           <button
             type="button"
             onClick={handleClose}
-            className="min-h-[44px] px-6 rounded-md bg-[#0f172a] text-white text-sm font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap"
+            className="min-h-[42px] px-5 rounded-md bg-[#0f172a] text-white text-sm sm:text-base font-semibold hover:bg-[#1e293b] active:scale-[0.98] transition whitespace-nowrap"
           >
             {copy.definitionModal.close}
           </button>
